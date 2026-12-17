@@ -3,28 +3,89 @@
 Flutter client for Asfaloth ("吃法"). Targets Android first, with an architecture that
 can be extended to iOS later.
 
-## Suggested structure
+## Project structure
 
-- `lib/app/`: application composition, routing, and theme.
-- `lib/core/network/`: HTTP client, serialization, auth header integration.
-- `lib/core/model/`: stable client-side domain models.
-- `lib/core/designsystem/`: shared UI components and theme.
+- `lib/app/`: application composition, theme wrapper, preview wrapper.
+- `lib/core/config/`: runtime configuration (`API_BASE_URL`, etc.).
+- `lib/core/designsystem/`: colors and shared Material theme.
+- `lib/core/model/`: stable client-side domain models (future).
+- `lib/core/network/`: API client and auth header integration (future).
 - `lib/feature/<name>/`: feature UI, state, and orchestration.
-- `lib/core/testing/`: test utilities and fakes.
+- `lib/previews.dart`: `@Preview` functions for `flutter widget-preview`.
+- `lib/core/testing/`: test utilities and fakes (future).
+
+Current feature skeleton:
+- `feature/home`: bottom-navigation shell with 拍摄 / 发现 / 健康 / 我的 placeholders.
+- `feature/auth`: auth screen scaffold with login/register UI and endpoint hints.
 
 Keep UI widgets declarative, keep network/data concerns out of widgets, and isolate
 platform-specific behavior behind adapters so the shared codebase stays iOS-ready.
 
-## Local development
+## Local environment (Windows)
 
-1. Install Flutter (stable channel) and run `flutter doctor`.
-2. Run `flutter pub get`.
-3. Run `flutter run` on an Android device/emulator.
-4. Run `flutter analyze` and `flutter test` before opening a PR.
+Flutter SDK, JDK, and Android SDK are installed under the workspace `.tools/`
+directory (outside git):
 
-On Windows, keep temporary files and caches inside the workspace `.tmp/` where
-possible; use `D:\tmp\asfaloth\` if a tool cannot be redirected. See the workspace
-root `AGENTS.md`.
+- Flutter: `D:\git\asfaloth\.tools\flutter`
+- JDK 21: `D:\git\asfaloth\.tools\jdk-21.0.13.1+2`
+- Android SDK: `D:\git\asfaloth\.tools\android-sdk`
+- Pub cache: `D:\git\asfaloth\.tmp\pub-cache`
+- Gradle cache: `D:\git\asfaloth\.tmp\gradle`
+
+User environment variables are configured for `JAVA_HOME`, `ANDROID_HOME`,
+`ANDROID_SDK_ROOT`, `PUB_CACHE`, `GRADLE_USER_HOME`, `TMP`, `TEMP`,
+`CHROME_EXECUTABLE` (Edge), plus the Flutter/JDK/Android tool paths on `PATH`.
+Restart the terminal / Zed after the environment was applied.
+
+Verify:
+
+```sh
+flutter doctor -v
+```
+
+## Widget preview in browser
+
+From `app/`:
+
+```sh
+flutter pub get
+flutter widget-preview start
+```
+
+The previewer generates `.widget_preview/` (gitignored). Current previews are in
+`lib/previews.dart`: `Home`, `Auth / Login`, `Auth / Register`.
+
+## Build installable Android APK
+
+```sh
+flutter analyze
+flutter test
+flutter build apk --release
+```
+
+APK output:
+
+```text
+build/app/outputs/flutter-apk/app-release.apk
+```
+
+Install to a connected Android phone (USB debugging enabled):
+
+```sh
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+App package name: `cc.ebichu.asfaloth` · launcher name: `吃法`.
+
+To point the app at another backend, pass a build-time define:
+
+```sh
+flutter build apk --release --dart-define=API_BASE_URL=https://staging.asfaloth.ebichu.cc
+```
+
+> Release builds currently use the Flutter template debug signing key so the APK
+> can be installed directly on a personal device. Configure a proper Android
+> keystore before Play Store distribution.
 
 ## API integration
 
