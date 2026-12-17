@@ -29,12 +29,14 @@ directory (outside git):
 - Flutter: `D:\git\asfaloth\.tools\flutter`
 - JDK 21: `D:\git\asfaloth\.tools\jdk-21.0.13.1+2`
 - Android SDK: `D:\git\asfaloth\.tools\android-sdk`
+- Chrome for Testing: `D:\git\asfaloth\.tools\chrome-win64`
 - Pub cache: `D:\git\asfaloth\.tmp\pub-cache`
 - Gradle cache: `D:\git\asfaloth\.tmp\gradle`
 
 User environment variables are configured for `JAVA_HOME`, `ANDROID_HOME`,
 `ANDROID_SDK_ROOT`, `PUB_CACHE`, `GRADLE_USER_HOME`, `TMP`, `TEMP`,
-`CHROME_EXECUTABLE` (Edge), plus the Flutter/JDK/Android tool paths on `PATH`.
+`CHROME_EXECUTABLE` (`chrome-flutter.exe` in the Chrome for Testing folder),
+plus the Flutter/JDK/Android tool paths on `PATH`.
 Restart the terminal / Zed after the environment was applied.
 
 Verify:
@@ -54,6 +56,13 @@ flutter widget-preview start
 
 The previewer generates `.widget_preview/` (gitignored). Current previews are in
 `lib/previews.dart`: `Home`, `Auth / Login`, `Auth / Register`.
+
+> On this Windows machine, Edge exits its launcher process immediately and
+> Chrome's sandbox cannot access the portable executable, so
+> `CHROME_EXECUTABLE` points to `chrome-flutter.exe`, a small wrapper that
+> starts Chrome for Testing with `--no-sandbox`. This is for local widget
+> preview only. As a fallback, run `flutter widget-preview start --web-server`
+> and open the printed `http://localhost:<port>` URL manually.
 
 ## Build installable Android APK
 
