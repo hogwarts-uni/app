@@ -14,6 +14,15 @@ import 'feature/home/presentation/home_shell.dart';
 Widget homePreview() => const HomeShell();
 
 @Preview(
+  name: 'Home / Over budget',
+  group: 'Asfaloth',
+  size: Size(390, 844),
+  wrapper: previewWrapper,
+)
+Widget homeOverBudgetPreview() =>
+    const HomeShell(consumedKcal: 2300, targetKcal: 2000);
+
+@Preview(
   name: 'Login',
   group: 'Auth',
   size: Size(390, 844),

@@ -15,8 +15,12 @@ can be extended to iOS later.
 - `lib/core/testing/`: test utilities and fakes (future).
 
 Current feature skeleton:
-- `feature/home`: bottom-navigation shell with 拍摄 / 发现 / 健康 / 我的 placeholders.
+- `feature/home`: shared header (teams, 吃法 brand, user avatar) and bottom navigation with 拍摄 / AI.
+- `feature/capture`: capture tab with energy budget, 3:4 viewfinder placeholder, meal picker, shutter, and photo stack.
+- `feature/feed`: team photo stream placeholder opened by swiping up on 拍摄.
+- `feature/ai`: AI assistant placeholder.
 - `feature/auth`: auth screen scaffold with login/register UI and endpoint hints.
+- `core/designsystem/user_avatar.dart`: Dart port of `@ebichu-cc/auth` `avatarFor`.
 
 Keep UI widgets declarative, keep network/data concerns out of widgets, and isolate
 platform-specific behavior behind adapters so the shared codebase stays iOS-ready.
