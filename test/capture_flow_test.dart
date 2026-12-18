@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fakes.dart';
 
@@ -170,6 +171,11 @@ Widget _wrapCapture({
 }
 
 void main() {
+  setUp(() {
+    PostApi.clearCachedPosts();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   testWidgets('native capture appends thumbnails and drawer posts per-photo calories', (
     tester,
   ) async {

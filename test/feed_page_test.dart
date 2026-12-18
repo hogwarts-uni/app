@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const AuthUser _me = AuthUser(
   id: 'user-1',
@@ -111,6 +112,11 @@ void _usePhoneViewport(WidgetTester tester) {
 }
 
 void main() {
+  setUp(() {
+    PostApi.clearCachedPosts();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   testWidgets('renders feed pages, carousel, info tags, and like toggle', (
     tester,
   ) async {
@@ -203,7 +209,7 @@ void main() {
       (request) => request.method == 'GET' && request.url.path == '/api/v1/posts',
     );
     expect(listRequest.url.queryParameters['team'], 'true');
-    expect(listRequest.url.queryParameters['limit'], '5');
+    expect(listRequest.url.queryParameters['limit'], '3');
     expect(listRequest.headers['authorization'], 'Bearer token-123');
 
     expect(find.byKey(const Key('feed-page')), findsOneWidget);

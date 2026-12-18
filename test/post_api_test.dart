@@ -7,6 +7,7 @@ import 'package:asfaloth/core/posts/post_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 http.Response _json(Object payload, int status) {
   return http.Response(
@@ -17,6 +18,11 @@ http.Response _json(Object payload, int status) {
 }
 
 void main() {
+  setUp(() {
+    PostApi.clearCachedPosts();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   test('uploadPhoto sends raw bytes and bearer token', () async {
     late http.Request captured;
     final bytes = Uint8List.fromList(<int>[1, 2, 3, 4]);
@@ -169,6 +175,130 @@ void main() {
     expect(page.items.first.id, 'post-2');
     expect(page.nextCursor, 'cursor-2');
   });
+
+  test(
+    'caches only the first home recent and team post pages per session',
+    () async {
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests += 1;
+        return _json({'items': <Object>[], 'nextCursor': null}, 200);
+      });
+      final api = PostApi(
+        client: client,
+        baseUrl: () => 'http://localhost:5173',
+      );
+      final sharedApi = PostApi(
+        client: MockClient((request) async => _json({}, 500)),
+        baseUrl: () => 'http://localhost:5173',
+      );
+
+      await api.listPosts(token: 'home-token', limit: 2, mine: true);
+      await api.listPosts(token: 'team-token', limit: 3, team: true);
+
+      expect(
+        sharedApi
+            .cachedPosts(token: 'home-token', limit: 2, mine: true)
+            ?.items,
+        isEmpty,
+      );
+      expect(
+        sharedApi
+            .cachedPosts(token: 'team-token', limit: 3, team: true)
+            ?.items,
+        isEmpty,
+      );
+      expect(
+        sharedApi.cachedPosts(token: 'other-token', limit: 2, mine: true),
+        isNull,
+      );
+      expect(
+        sharedApi.cachedPosts(token: 'home-token', limit: 20, team: true),
+        isNull,
+      );
+      expect(requests, 2);
+
+      PostApi.clearCachedPosts(token: 'home-token');
+      expect(
+        sharedApi.cachedPosts(token: 'home-token', limit: 2, mine: true),
+        isNull,
+      );
+      expect(
+        sharedApi.cachedPosts(token: 'team-token', limit: 3, team: true),
+        isNotNull,
+      );
+    },
+  );
+
+  test(
+    'restores persisted recent posts for the same account after restart',
+    () async {
+      final payload = {
+        'items': [
+          {
+            'id': 'offline-post',
+            'author': {
+              'id': 'user-1',
+              'displayName': null,
+              'avatar': {'initial': 'L', 'bgColor': '#F0ABFC'},
+            },
+            'createdAt': 1797567600,
+            'mealType': 'lunch',
+            'totalCalories': 120,
+            'photos': <Object>[],
+            'likes': {'count': 0, 'likedByMe': false},
+          },
+        ],
+        'nextCursor': 'offline-cursor',
+      };
+      final api = PostApi(
+        client: MockClient((request) async => _json(payload, 200)),
+        baseUrl: () => 'http://localhost:5173',
+      );
+      await api.listPosts(
+        token: 'first-session',
+        cacheScope: 'user-1',
+        limit: 2,
+        mine: true,
+      );
+      await api.listPosts(
+        token: 'first-session',
+        cacheScope: 'user-1',
+        limit: 3,
+        team: true,
+      );
+
+      final restartedApi = PostApi(
+        client: MockClient((request) async {
+          throw http.ClientException('Offline', request.url);
+        }),
+        baseUrl: () => 'http://localhost:5173',
+      );
+      final restored = await restartedApi.restoreCachedPosts(
+        token: 'restored-session',
+        cacheScope: 'user-1',
+        limit: 2,
+        mine: true,
+      );
+      final restoredTeam = await restartedApi.restoreCachedPosts(
+        token: 'restored-session',
+        cacheScope: 'user-1',
+        limit: 3,
+        team: true,
+      );
+      final otherAccount = await restartedApi.restoreCachedPosts(
+        token: 'other-session',
+        cacheScope: 'user-2',
+        limit: 2,
+        mine: true,
+      );
+
+      expect(restored?.items.single.id, 'offline-post');
+      expect(restoredTeam?.items.single.id, 'offline-post');
+      expect(restored?.nextCursor, 'offline-cursor');
+      expect(otherAccount, isNull);
+    },
+  );
 
   test('setLike uses PUT/DELETE and parses likes', () async {
     final requests = <http.Request>[];

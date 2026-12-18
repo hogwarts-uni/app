@@ -1,17 +1,24 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
 import '../network/api_exception.dart';
 import 'post_models.dart';
+import 'post_list_cache_store.dart';
 
 class PostApi {
   PostApi({http.Client? client, String Function()? baseUrl})
       : _client = client ?? http.Client(),
         _ownsClient = client == null,
         _baseUrl = baseUrl ?? (() => AppConfig.apiBaseUrl);
+
+  static const Duration _postListCacheDuration = Duration(minutes: 5);
+  static final Map<_PostListCacheKey, _PostListCacheEntry> _postListCache =
+      <_PostListCacheKey, _PostListCacheEntry>{};
+  static const PostListCacheStore _persistentCache = PostListCacheStore();
 
   final http.Client _client;
   final bool _ownsClient;
@@ -20,6 +27,85 @@ class PostApi {
   String get _base => _baseUrl().replaceFirst(RegExp(r'/+$'), '');
 
   Uri _uri(String path) => Uri.parse('$_base$path');
+
+  PostListResponse? cachedPosts({
+    required String token,
+    required int limit,
+    bool mine = false,
+    bool team = false,
+  }) {
+    final key = _postListKey(
+      token: token,
+      limit: limit,
+      mine: mine,
+      team: team,
+    );
+    if (key == null) {
+      return null;
+    }
+    final entry = _postListCache[key];
+    if (entry == null) {
+      return null;
+    }
+    if (DateTime.now().difference(entry.cachedAt) >= _postListCacheDuration) {
+      _postListCache.remove(key);
+      return null;
+    }
+    return entry.response;
+  }
+
+  Future<PostListResponse?> restoreCachedPosts({
+    required String token,
+    required String cacheScope,
+    required int limit,
+    bool mine = false,
+    bool team = false,
+  }) async {
+    final cached = cachedPosts(
+      token: token,
+      limit: limit,
+      mine: mine,
+      team: team,
+    );
+    if (cached != null) {
+      return cached;
+    }
+    final key = _postListKey(
+      token: token,
+      limit: limit,
+      mine: mine,
+      team: team,
+    );
+    if (key == null) {
+      return null;
+    }
+    try {
+      final page = await _persistentCache.read(
+        cacheScope: cacheScope,
+        baseUrl: _base,
+        limit: limit,
+        mine: mine,
+      );
+      if (page != null) {
+        _postListCache[key] = _PostListCacheEntry(
+          response: page,
+          cachedAt: DateTime.now(),
+        );
+      }
+      return page;
+    } on Object catch (error, stackTrace) {
+      _reportCacheError(error, stackTrace);
+      return null;
+    }
+  }
+
+  static void clearCachedPosts({String? token}) {
+    if (token == null) {
+      _postListCache.clear();
+      return;
+    }
+    _postListCache.removeWhere((key, _) => key.token == token);
+  }
 
   Future<UploadedPhoto> uploadPhoto({
     required String token,
@@ -67,7 +153,9 @@ class PostApi {
     );
     _throwIfError(response, 201);
     try {
-      return Post.fromJson(_decodeObject(response));
+      final post = Post.fromJson(_decodeObject(response));
+      clearCachedPosts(token: token);
+      return post;
     } on FormatException catch (error) {
       throw ApiException(
         statusCode: response.statusCode,
@@ -85,6 +173,7 @@ class PostApi {
     bool team = false,
     int? from,
     int? to,
+    String? cacheScope,
   }) async {
     final query = <String, String>{'limit': '$limit'};
     if (cursor != null) {
@@ -111,7 +200,37 @@ class PostApi {
     );
     _throwIfError(response, 200);
     try {
-      return PostListResponse.fromJson(_decodeObject(response));
+      final payload = _decodeObject(response);
+      final page = PostListResponse.fromJson(payload);
+      final key = _postListKey(
+        token: token,
+        limit: limit,
+        mine: mine,
+        team: team,
+        cursor: cursor,
+        from: from,
+        to: to,
+      );
+      if (key != null) {
+        _postListCache[key] = _PostListCacheEntry(
+          response: page,
+          cachedAt: DateTime.now(),
+        );
+        if (cacheScope != null) {
+          try {
+            await _persistentCache.write(
+              cacheScope: cacheScope,
+              baseUrl: _base,
+              limit: limit,
+              mine: mine,
+              payload: jsonEncode(payload),
+            );
+          } on Object catch (error, stackTrace) {
+            _reportCacheError(error, stackTrace);
+          }
+        }
+      }
+      return page;
     } on FormatException catch (error) {
       throw ApiException(
         statusCode: response.statusCode,
@@ -141,6 +260,7 @@ class PostApi {
       if (likes is! Map<String, dynamic>) {
         throw const FormatException('Missing or invalid object: likes');
       }
+      clearCachedPosts(token: token);
       return PostLikes.fromJson(likes);
     } on FormatException catch (error) {
       throw ApiException(
@@ -149,6 +269,43 @@ class PostApi {
         code: 'invalid-response',
       );
     }
+  }
+
+  void _reportCacheError(Object error, StackTrace stackTrace) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'post cache',
+        context: ErrorDescription('while accessing the offline post cache'),
+      ),
+    );
+  }
+
+  _PostListCacheKey? _postListKey({
+    required String token,
+    required int limit,
+    required bool mine,
+    required bool team,
+    String? cursor,
+    int? from,
+    int? to,
+  }) {
+    final isHomeRecent = limit == 2 && mine && !team;
+    final isRecentTeam = limit == 3 && team && !mine;
+    if (cursor != null ||
+        from != null ||
+        to != null ||
+        (!isHomeRecent && !isRecentTeam)) {
+      return null;
+    }
+    return _PostListCacheKey(
+      baseUrl: _base,
+      token: token,
+      limit: limit,
+      mine: mine,
+      team: team,
+    );
   }
 
   Map<String, dynamic> _decodeObject(http.Response response) {
@@ -188,4 +345,39 @@ class PostApi {
       _client.close();
     }
   }
+}
+
+class _PostListCacheKey {
+  const _PostListCacheKey({
+    required this.baseUrl,
+    required this.token,
+    required this.limit,
+    required this.mine,
+    required this.team,
+  });
+
+  final String baseUrl;
+  final String token;
+  final int limit;
+  final bool mine;
+  final bool team;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PostListCacheKey &&
+      other.baseUrl == baseUrl &&
+      other.token == token &&
+      other.limit == limit &&
+      other.mine == mine &&
+      other.team == team;
+
+  @override
+  int get hashCode => Object.hash(baseUrl, token, limit, mine, team);
+}
+
+class _PostListCacheEntry {
+  const _PostListCacheEntry({required this.response, required this.cachedAt});
+
+  final PostListResponse response;
+  final DateTime cachedAt;
 }
