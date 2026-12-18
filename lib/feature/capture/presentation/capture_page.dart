@@ -2,14 +2,16 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/auth/auth_controller.dart';
 import '../../../core/auth/auth_scope.dart';
 import '../../../core/designsystem/asfaloth_theme.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/posts/post_api.dart';
 import '../../../core/posts/post_models.dart';
-import '../../../core/widgets/placeholder_sheet.dart';
+import '../../../core/posts/post_photo_image.dart';
 import '../../auth/presentation/auth_page.dart';
 import '../../feed/presentation/feed_page.dart';
+import '../../meals/presentation/my_meals_page.dart';
 import '../media/capture_media_source.dart';
 import '../media/capture_media_source_factory.dart';
 import '../model/captured_photo.dart';
@@ -55,6 +57,11 @@ class _CapturePageState extends State<CapturePage>
   bool _picking = false;
   bool _publishing = false;
   bool _longPressTriggered = false;
+  AuthController? _auth;
+  String? _loadedRecentToken;
+  List<Post> _recentPosts = const <Post>[];
+  Post? _publishedPostForStack;
+  bool _loadingRecent = false;
 
   @override
   void initState() {
@@ -87,7 +94,54 @@ class _CapturePageState extends State<CapturePage>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = AuthScope.read(context);
+    if (!identical(auth, _auth)) {
+      _auth?.removeListener(_handleAuthChanged);
+      _auth = auth;
+      _auth!.addListener(_handleAuthChanged);
+      _handleAuthChanged();
+    }
+  }
+
+  void _handleAuthChanged() {
+    final token = _auth?.token;
+    if (token == _loadedRecentToken) {
+      return;
+    }
+    _loadedRecentToken = token;
+    if (token == null) {
+      if (mounted) {
+        setState(() => _recentPosts = const <Post>[]);
+      }
+      return;
+    }
+    unawaited(_loadRecentPosts(token));
+  }
+
+  Future<void> _loadRecentPosts(String token) async {
+    final api = _postApi;
+    if (api == null || _loadingRecent) {
+      return;
+    }
+    _loadingRecent = true;
+    try {
+      final page = await api.listPosts(token: token, limit: 2, mine: true);
+      if (!mounted || _auth?.token != token) {
+        return;
+      }
+      setState(() => _recentPosts = page.items.take(2).toList());
+    } on Object {
+      // Keep whatever thumbnails are already displayed.
+    } finally {
+      _loadingRecent = false;
+    }
+  }
+
+  @override
   void dispose() {
+    _auth?.removeListener(_handleAuthChanged);
     _longPressController.dispose();
     _mediaSource.removeListener(_handleMediaSourceChanged);
     if (_ownsMediaSource) {
@@ -114,12 +168,12 @@ class _CapturePageState extends State<CapturePage>
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  bool _ensureLoggedIn() {
+  bool _ensureLoggedIn({String message = '请先登录后再拍摄'}) {
     final auth = AuthScope.read(context);
     if (auth.isAuthenticated) {
       return true;
     }
-    _showMessage('请先登录后再拍摄');
+    _showMessage(message);
     Navigator.of(context).push(AuthPage.route());
     return false;
   }
@@ -128,13 +182,11 @@ class _CapturePageState extends State<CapturePage>
     Navigator.of(context).push(FeedPage.route());
   }
 
-  void _showRecords() {
-    showPlaceholderSheet(
-      context,
-      icon: Icons.receipt_long_outlined,
-      title: '我的饮食记录',
-      message: '自己的饮食记录列表与详情将在这里展示（待实现）。',
-    );
+  void _openMeals() {
+    if (!_ensureLoggedIn(message: '请先登录后查看我的三餐')) {
+      return;
+    }
+    Navigator.of(context).push(MyMealsPage.route(postApi: _postApi));
   }
 
   Future<void> _pickPhotos() async {
@@ -312,6 +364,8 @@ class _CapturePageState extends State<CapturePage>
       published = result == true;
     } finally {
       if (mounted) {
+        final created = published ? _publishedPostForStack : null;
+        _publishedPostForStack = null;
         setState(() {
           _publishing = false;
           if (published) {
@@ -319,10 +373,22 @@ class _CapturePageState extends State<CapturePage>
             _uploadedKeys.clear();
             _longPressController.stop();
             _longPressController.value = 0;
+            if (created != null) {
+              _recentPosts = <Post>[
+                created,
+                ..._recentPosts.where((post) => post.id != created.id),
+              ].take(2).toList();
+            }
           }
         });
         if (published) {
           _showMessage('发布成功');
+          if (created == null) {
+            final token = _auth?.token;
+            if (token != null) {
+              unawaited(_loadRecentPosts(token));
+            }
+          }
         }
       }
     }
@@ -337,6 +403,7 @@ class _CapturePageState extends State<CapturePage>
     if (api == null) {
       return '服务暂不可用';
     }
+    _publishedPostForStack = null;
     try {
       final photoInputs = <CreatePostPhotoInput>[];
       for (final photo in _photos) {
@@ -357,11 +424,12 @@ class _CapturePageState extends State<CapturePage>
           CreatePostPhotoInput(r2Key: r2Key, totalCalories: calories),
         );
       }
-      await api.createPost(
+      final created = await api.createPost(
         token: token,
         mealType: meal.apiValue,
         photos: photoInputs,
       );
+      _publishedPostForStack = created;
       return null;
     } on ApiException catch (error) {
       if (error.statusCode == 401) {
@@ -381,6 +449,10 @@ class _CapturePageState extends State<CapturePage>
     final isWebPicker = _mediaSource.isFilePickerPlatform;
     final busy = _capturing || _picking || _publishing;
     final hasPhotos = _photos.isNotEmpty;
+    final recentPhotos = _recentPosts
+        .expand((post) => post.photos.take(1))
+        .take(2)
+        .toList();
     return GestureDetector(
       key: const Key('capture-page'),
       behavior: HitTestBehavior.opaque,
@@ -440,7 +512,11 @@ class _CapturePageState extends State<CapturePage>
                     alignment: Alignment.centerLeft,
                     child: Padding(
                       padding: const EdgeInsets.only(left: 24),
-                      child: _PhotoStack(onTap: _showRecords),
+                      child: _PhotoStack(
+                        photos: recentPhotos,
+                        token: _auth?.token,
+                        onTap: _openMeals,
+                      ),
                     ),
                   ),
                 ),
@@ -1062,75 +1138,125 @@ class _MealSelectorState extends State<MealSelector> {
 }
 
 class _PhotoStack extends StatelessWidget {
-  const _PhotoStack({required this.onTap});
+  const _PhotoStack({
+    required this.photos,
+    required this.token,
+    required this.onTap,
+  });
 
+  final List<PostPhoto> photos;
+  final String? token;
   final VoidCallback onTap;
+
+  Widget _slot({
+    required int index,
+    required double angle,
+    required Offset offset,
+    required double size,
+  }) {
+    final photo = index < photos.length ? photos[index] : null;
+    final Widget content;
+    if (photo != null) {
+      content = ClipRRect(
+        key: Key('recent-photo-$index'),
+        borderRadius: BorderRadius.circular(11),
+        child: PostPhotoImage(photo: photo, token: token, width: size, height: size),
+      );
+    } else {
+      content = Container(
+        key: Key('recent-photo-placeholder-$index'),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: AsfalothColors.surfaceHigh.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: CustomPaint(
+          painter: _DashedRoundedBorderPainter(
+            color: AsfalothColors.textSecondary.withValues(alpha: 0.55),
+            radius: 11,
+          ),
+        ),
+      );
+    }
+    return Transform.translate(
+      offset: offset,
+      child: Transform.rotate(angle: angle, child: content),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: '我的饮食记录',
+      label: '我的三餐',
       child: GestureDetector(
         key: const Key('photo-stack'),
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: SizedBox(
-          width: 62,
-          height: 62,
+          width: 66,
+          height: 66,
           child: Stack(
             alignment: Alignment.center,
-            children: [
-              Transform.rotate(
-                angle: -0.16,
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: AsfalothColors.surfaceHigh,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AsfalothColors.border),
-                  ),
-                ),
+            children: <Widget>[
+              _slot(
+                index: 1,
+                angle: -0.17,
+                offset: const Offset(-3, 2),
+                size: 47,
               ),
-              Transform.rotate(
-                angle: 0.1,
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: AsfalothColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AsfalothColors.border),
-                  ),
-                ),
-              ),
-              Container(
-                width: 54,
-                height: 54,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF3A2A22), Color(0xFF1C1C24)],
-                  ),
-                  border: Border.all(
-                    color: AsfalothColors.textPrimary.withValues(alpha: 0.25),
-                  ),
-                ),
-                child: const Icon(
-                  Icons.restaurant,
-                  size: 22,
-                  color: AsfalothColors.accentSoft,
-                ),
+              _slot(
+                index: 0,
+                angle: 0.08,
+                offset: const Offset(3, -2),
+                size: 52,
               ),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+class _DashedRoundedBorderPainter extends CustomPainter {
+  const _DashedRoundedBorderPainter({
+    required this.color,
+    required this.radius,
+  });
+
+  static const double _dashLength = 4.5;
+  static const double _gapLength = 3.0;
+  static const double _strokeWidth = 1.3;
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = _strokeWidth
+      ..strokeCap = StrokeCap.round;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = (distance + _dashLength).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance = next + _gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRoundedBorderPainter oldDelegate) {
+    return oldDelegate.color != color || oldDelegate.radius != radius;
   }
 }
 

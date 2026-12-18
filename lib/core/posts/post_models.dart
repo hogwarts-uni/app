@@ -165,6 +165,28 @@ class PostPhoto {
   }
 }
 
+class PostListResponse {
+  const PostListResponse({required this.items, required this.nextCursor});
+
+  final List<Post> items;
+  final String? nextCursor;
+
+  factory PostListResponse.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    if (rawItems is! List) {
+      throw const FormatException('Missing or invalid list: items');
+    }
+    final items = rawItems
+        .map((item) => Post.fromJson(_requireObject(item, 'items[]')))
+        .toList();
+    final cursor = json['nextCursor'];
+    return PostListResponse(
+      items: items,
+      nextCursor: cursor is String ? cursor : null,
+    );
+  }
+}
+
 class Post {
   const Post({
     required this.id,

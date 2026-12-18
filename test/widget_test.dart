@@ -105,18 +105,25 @@ void main() {
     expect(find.textContaining('团队功能后补'), findsOneWidget);
   });
 
-  testWidgets('opens own records placeholder from the photo stack', (
-    tester,
-  ) async {
+  testWidgets('photo stack prompts login when logged out', (tester) async {
     _usePhoneViewport(tester);
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
+    expect(
+      find.byKey(const Key('recent-photo-placeholder-0')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('recent-photo-placeholder-1')),
+      findsOneWidget,
+    );
+
     await tester.tap(find.byKey(const Key('photo-stack')));
     await tester.pumpAndSettle();
 
-    expect(find.text('我的饮食记录'), findsOneWidget);
-    expect(find.textContaining('待实现'), findsOneWidget);
+    expect(find.text('请先登录后查看我的三餐'), findsOneWidget);
+    expect(find.text('欢迎回来'), findsOneWidget);
   });
 
   testWidgets('shutter prompts login when logged out', (tester) async {

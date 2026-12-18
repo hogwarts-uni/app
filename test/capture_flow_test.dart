@@ -37,11 +37,20 @@ http.Response _json(Object payload, int status) {
 }
 
 class _PostApiRecorder {
-  _PostApiRecorder({this.failUploadStatus = 0}) {
+  _PostApiRecorder({
+    this.failUploadStatus = 0,
+    List<Map<String, dynamic>>? recentItems,
+  }) : recentItems = recentItems ?? const <Map<String, dynamic>>[] {
     var uploadIndex = 0;
     api = PostApi(
       client: MockClient((request) async {
         requests.add(request);
+        if (request.method == 'GET' && request.url.path == '/api/v1/posts') {
+          return _json({
+            'items': recentItems ?? const <Map<String, dynamic>>[],
+            'nextCursor': null,
+          }, 200);
+        }
         if (request.url.path == '/api/v1/uploads/photos') {
           if (failUploadStatus != 0) {
             return _json({
@@ -97,8 +106,40 @@ class _PostApiRecorder {
   }
 
   final int failUploadStatus;
+  final List<Map<String, dynamic>>? recentItems;
   final List<http.Request> requests = <http.Request>[];
   late final PostApi api;
+}
+
+Map<String, dynamic> _recentPostJson(
+  String id,
+  int createdAt, {
+  String mealType = 'lunch',
+  int totalCalories = 420,
+}) {
+  return {
+    'id': id,
+    'author': {
+      'id': 'user-1',
+      'displayName': null,
+      'avatar': {'initial': 'L', 'bgColor': '#F0ABFC'},
+    },
+    'createdAt': createdAt,
+    'mealType': mealType,
+    'totalCalories': totalCalories,
+    'photos': [
+      {
+        'id': '$id-photo-0',
+        'r2Key': 'photos/user-1/$id-photo-0.jpg',
+        'position': 0,
+        'totalCalories': totalCalories,
+        'caloriesSource': 'manual',
+        'llmResults': <Object>[],
+        'contentUrl': 'http://test.local/photos/$id-photo-0.jpg',
+      },
+    ],
+    'likes': {'count': 0, 'likedByMe': false},
+  };
 }
 
 Widget _wrapCapture({
@@ -202,7 +243,8 @@ void main() {
     }
 
     final createRequest = recorder.requests.singleWhere(
-      (request) => request.url.path == '/api/v1/posts',
+      (request) =>
+          request.method == 'POST' && request.url.path == '/api/v1/posts',
     );
     expect(createRequest.headers['authorization'], 'Bearer token-123');
     final body = jsonDecode(createRequest.body) as Map<String, dynamic>;
@@ -295,6 +337,42 @@ void main() {
     expect(find.byKey(const Key('drawer-photo-strip')), findsNothing);
     expect(source.takeCalls, 1);
     expect(find.byKey(const Key('capture-thumbnail-1')), findsOneWidget);
+  });
+
+  testWidgets('photo stack shows recent posts and opens My Meals', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final source = FakeCaptureMediaSource();
+    final recorder = _PostApiRecorder(
+      recentItems: [
+        _recentPostJson('recent-1', 1797577200, mealType: 'lunch'),
+        _recentPostJson('recent-2', 1797573600, mealType: 'dinner'),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrapCapture(source: source, postApi: recorder.api),
+    );
+    await tester.pumpAndSettle();
+
+    final listRequest = recorder.requests.singleWhere(
+      (request) =>
+          request.method == 'GET' &&
+          request.url.path == '/api/v1/posts' &&
+          request.url.queryParameters['mine'] == 'true',
+    );
+    expect(listRequest.url.queryParameters['limit'], '2');
+    expect(find.byKey(const Key('recent-photo-0')), findsOneWidget);
+    expect(find.byKey(const Key('recent-photo-1')), findsOneWidget);
+    expect(
+      find.byKey(const Key('recent-photo-placeholder-0')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const Key('photo-stack')));
+    await tester.pumpAndSettle();
+    expect(find.text('我的三餐'), findsOneWidget);
+    expect(find.byKey(const Key('my-meals-page')), findsOneWidget);
   });
 
   testWidgets('unauthenticated capture prompts login', (tester) async {

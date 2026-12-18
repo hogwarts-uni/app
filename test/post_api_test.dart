@@ -108,6 +108,66 @@ void main() {
     expect(post.likes.likedByMe, false);
   });
 
+  test('listPosts sends mine/date filters and parses nextCursor', () async {
+    late http.Request captured;
+    final client = MockClient((request) async {
+      captured = request;
+      return _json({
+        'items': [
+          {
+            'id': 'post-2',
+            'author': {
+              'id': 'user-1',
+              'displayName': null,
+              'avatar': {'initial': 'L', 'bgColor': '#F0ABFC'},
+            },
+            'createdAt': 1797567600,
+            'mealType': 'lunch',
+            'totalCalories': 420,
+            'photos': [
+              {
+                'id': 'photo-1',
+                'r2Key': 'photos/user-1/photo-1.jpg',
+                'position': 0,
+                'totalCalories': 420,
+                'caloriesSource': 'manual',
+                'llmResults': [],
+                'contentUrl':
+                    'https://cdn-asfaloth.ebichu.cc/photos/user-1/photo-1.jpg',
+              },
+            ],
+            'likes': {'count': 0, 'likedByMe': false},
+          },
+        ],
+        'nextCursor': 'cursor-2',
+      }, 200);
+    });
+    final api = PostApi(client: client, baseUrl: () => 'http://localhost:5173');
+
+    final page = await api.listPosts(
+      token: 'token-123',
+      limit: 3,
+      cursor: 'cursor-1',
+      mine: true,
+      from: 1797500000,
+      to: 1797600000,
+    );
+
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/api/v1/posts');
+    expect(captured.url.queryParameters, {
+      'limit': '3',
+      'cursor': 'cursor-1',
+      'mine': 'true',
+      'from': '1797500000',
+      'to': '1797600000',
+    });
+    expect(captured.headers['authorization'], 'Bearer token-123');
+    expect(page.items, hasLength(1));
+    expect(page.items.first.id, 'post-2');
+    expect(page.nextCursor, 'cursor-2');
+  });
+
   test('maps photo API errors to readable messages', () async {
     final client = MockClient((request) async {
       return _json({'error': 'Photo exceeds the 10 MiB limit', 'code': 'payload-too-large'}, 413);

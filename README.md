@@ -262,3 +262,19 @@ Permissions:
 
 Testing notes: inject `CaptureMediaSource` fakes in widget tests instead of using
 native camera channels (`test/support/fakes.dart`).
+
+## My Meals
+
+- The capture tab icon next to the shutter shows the first photos of the two
+  most recent own posts, slightly tilted/staggered (latest on top; missing slots
+  use dashed placeholders). Tapping it opens `我的三餐`.
+- `我的三餐` loads own posts in pages of 3 (`GET /api/v1/posts?mine=true&limit=3`)
+  and loads the next page only near the bottom of the scroll.
+- Posts are grouped by local date newest first (`今天`, `昨天`, or
+  `12 月 16 日 周三`) with the day's total calories on the right.
+- Each meal card auto-loops through its photos with a bottom gradient, meal type
+  label bottom-left, and calories bottom-right. Tapping opens a detail drawer
+  where swiping photos updates placeholder protein/carbs/fat/fiber percentages
+  of daily intake; a close button is at the bottom.
+- The top-right date picker supports a single day or a date range and resets the
+  list to that range.

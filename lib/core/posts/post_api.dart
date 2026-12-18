@@ -77,6 +77,46 @@ class PostApi {
     }
   }
 
+  Future<PostListResponse> listPosts({
+    required String token,
+    int limit = 20,
+    String? cursor,
+    bool mine = false,
+    int? from,
+    int? to,
+  }) async {
+    final query = <String, String>{'limit': '$limit'};
+    if (cursor != null) {
+      query['cursor'] = cursor;
+    }
+    if (mine) {
+      query['mine'] = 'true';
+    }
+    if (from != null) {
+      query['from'] = '$from';
+    }
+    if (to != null) {
+      query['to'] = '$to';
+    }
+    final response = await _client.get(
+      _uri('/api/v1/posts').replace(queryParameters: query),
+      headers: <String, String>{
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+    _throwIfError(response, 200);
+    try {
+      return PostListResponse.fromJson(_decodeObject(response));
+    } on FormatException catch (error) {
+      throw ApiException(
+        statusCode: response.statusCode,
+        message: error.message,
+        code: 'invalid-response',
+      );
+    }
+  }
+
   Map<String, dynamic> _decodeObject(http.Response response) {
     if (response.body.isEmpty) {
       return <String, dynamic>{};
