@@ -128,48 +128,8 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           flutter build apk "$BUILD_FLAG" --build-number "$BUILD_NUMBER"
-          apk_path="build/app/outputs/flutter-apk/$APK_FILE"
-          apksigner_path="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          if [ -z "$apksigner_path" ]; then
-            echo "::error::Android apksigner was not found."
-            exit 1
-          fi
-          if [ -f android/key.properties ]; then
-            read_signing_property() {
-              sed -n "s/^$1=//p" android/key.properties | head -n 1
-            }
-            store_file="$(read_signing_property storeFile)"
-            store_password="$(read_signing_property storePassword)"
-            key_alias="$(read_signing_property keyAlias)"
-            key_password="$(read_signing_property keyPassword)"
-            key_password="${key_password:-$store_password}"
-            if [[ "$store_file" = /* ]]; then
-              keystore_path="$store_file"
-            else
-              keystore_path="android/$store_file"
-            fi
-          else
-            keystore_path="$HOME/.android/debug.keystore"
-            store_password=android
-            key_password=android
-            key_alias=androiddebugkey
-          fi
-          export APK_SIGN_STORE_PASSWORD="$store_password"
-          export APK_SIGN_KEY_PASSWORD="$key_password"
-          "$apksigner_path" sign \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --ks "$keystore_path" \
-            --ks-key-alias "$key_alias" \
-            --ks-pass env:APK_SIGN_STORE_PASSWORD \
-            --key-pass env:APK_SIGN_KEY_PASSWORD \
-            "$apk_path"
-          verification="$("$apksigner_path" verify --verbose --min-sdk-version 18 "$apk_path")"
-          printf '%s\n' "$verification"
-          grep -Fq 'Verified using v1 scheme (JAR signing): true' <<<"$verification"
-          grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$verification"
           mkdir -p dist
-          cp "$apk_path" "dist/asfaloth-android-${APK_TYPE}-${BUILD_TAG}.apk"
+          cp "build/app/outputs/flutter-apk/$APK_FILE" "dist/asfaloth-android-${APK_TYPE}-${BUILD_TAG}.apk"
       - name: Upload APK artifact
         if: steps.scope.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4

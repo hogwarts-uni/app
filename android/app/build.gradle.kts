@@ -40,9 +40,6 @@ android {
     }
 
     signingConfigs {
-        getByName("debug") {
-            isV1SigningEnabled = true
-        }
         if (hasKeystoreProperties) {
             val storePasswordValue = keystoreProperties.getProperty("storePassword")?.takeIf { it.isNotBlank() }
                 ?: error("android/key.properties must define storePassword")
@@ -55,7 +52,6 @@ android {
                 keyPassword = keystoreProperties.getProperty("keyPassword")?.takeIf { it.isNotBlank() } ?: storePasswordValue
                 storeFile = rootProject.file(storeFileValue)
                 storePassword = storePasswordValue
-                isV1SigningEnabled = true
             }
         }
     }
