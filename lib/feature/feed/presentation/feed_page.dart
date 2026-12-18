@@ -221,13 +221,14 @@ class _FeedPageState extends State<FeedPage> {
       if (!mounted || generation != _loadGeneration) {
         return;
       }
-      if (cached != null) {
+      final restored = cached;
+      if (restored != null) {
         setState(() {
           _posts
             ..clear()
-            ..addAll(cached!.items);
-          _nextCursor = cached!.nextCursor;
-          _hasMore = cached!.nextCursor != null;
+            ..addAll(restored.items);
+          _nextCursor = restored.nextCursor;
+          _hasMore = restored.nextCursor != null;
           _loading = false;
         });
       }
