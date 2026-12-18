@@ -1,23 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/auth/auth_scope.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/designsystem/asfaloth_theme.dart';
 import '../../../core/designsystem/user_avatar.dart';
 import '../../../core/widgets/placeholder_sheet.dart';
 import '../../ai/presentation/ai_page.dart';
+import '../../auth/presentation/auth_page.dart';
 import '../../capture/presentation/capture_page.dart';
-
-/// Placeholder until the auth session is wired into the app.
-const String kPlaceholderUserEmail = 'linyi@asfaloth.app';
+import '../../profile/presentation/profile_page.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
-    this.userEmail = kPlaceholderUserEmail,
     this.consumedKcal = 820,
     this.targetKcal = 2000,
   });
 
-  final String userEmail;
   final int consumedKcal;
   final int targetKcal;
 
@@ -27,15 +26,155 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+  int _brandTapCount = 0;
+  DateTime? _lastBrandTap;
+
+  void _handleBrandTap() {
+    final now = DateTime.now();
+    final last = _lastBrandTap;
+    if (last != null && now.difference(last) > const Duration(seconds: 2)) {
+      _brandTapCount = 0;
+    }
+    _lastBrandTap = now;
+    _brandTapCount += 1;
+    if (_brandTapCount >= 5) {
+      _brandTapCount = 0;
+      _openDeveloperMode();
+    }
+  }
+
+  Future<void> _openDeveloperMode() async {
+    final auth = AuthScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AsfalothColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: ValueListenableBuilder<ApiEnvironment>(
+              valueListenable: AppConfig.environment,
+              builder: (context, current, _) {
+                return Column(
+                  key: const Key('developer-sheet'),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AsfalothColors.accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.build_outlined,
+                            color: AsfalothColors.accentSoft,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            '开发者模式',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      '选择 App 使用的 API Base URL',
+                      style: TextStyle(
+                        color: AsfalothColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final option in ApiEnvironment.values)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _EnvironmentOption(
+                          key: Key('env-${option.name}'),
+                          option: option,
+                          selected: option == current,
+                          onTap: () {
+                            final navigator = Navigator.of(sheetContext);
+                            if (option != current) {
+                              AppConfig.setEnvironment(option);
+                              auth.clearSession();
+                            }
+                            navigator.pop();
+                            messenger
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'API 已切换为 ${option.label}: ${option.baseUrl}',
+                                  ),
+                                ),
+                              );
+                          },
+                        ),
+                      ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      '默认使用 Remote。切换环境会清空当前本地登录状态。',
+                      style: TextStyle(
+                        color: AsfalothColors.textSecondary,
+                        fontSize: 11,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _openTeams() {
+    showPlaceholderSheet(
+      context,
+      icon: Icons.groups_outlined,
+      title: '我的团队',
+      message: '已加入的团队将在这里展示（团队功能后补）。',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final auth = AuthScope.of(context);
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            _AsfalothHeader(userEmail: widget.userEmail),
+            _AsfalothHeader(
+              userEmail: auth.user?.email,
+              onBrandTap: _handleBrandTap,
+              onTeamTap: _openTeams,
+              onAccountTap: () {
+                Navigator.of(context).push(
+                  auth.isAuthenticated
+                      ? ProfilePage.route()
+                      : AuthPage.route(),
+                );
+              },
+            ),
             Expanded(
               child: IndexedStack(
                 index: _index,
@@ -71,6 +210,81 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
+class _EnvironmentOption extends StatelessWidget {
+  const _EnvironmentOption({
+    super.key,
+    required this.option,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ApiEnvironment option;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected
+          ? AsfalothColors.accent.withValues(alpha: 0.12)
+          : AsfalothColors.surfaceHigh,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? AsfalothColors.accent : AsfalothColors.border,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                size: 20,
+                color: selected
+                    ? AsfalothColors.accentSoft
+                    : AsfalothColors.textSecondary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      option.label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        color: selected
+                            ? AsfalothColors.textPrimary
+                            : AsfalothColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      option.baseUrl,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AsfalothColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _EmojiTabIcon extends StatelessWidget {
   const _EmojiTabIcon(this.emoji);
 
@@ -83,18 +297,17 @@ class _EmojiTabIcon extends StatelessWidget {
 }
 
 class _AsfalothHeader extends StatelessWidget {
-  const _AsfalothHeader({required this.userEmail});
+  const _AsfalothHeader({
+    required this.userEmail,
+    required this.onBrandTap,
+    required this.onTeamTap,
+    required this.onAccountTap,
+  });
 
-  final String userEmail;
-
-  void _showTeams(BuildContext context) {
-    showPlaceholderSheet(
-      context,
-      icon: Icons.groups_outlined,
-      title: '我的团队',
-      message: '已加入的团队将在这里展示（团队功能后补）。',
-    );
-  }
+  final String? userEmail;
+  final VoidCallback onBrandTap;
+  final VoidCallback onTeamTap;
+  final VoidCallback onAccountTap;
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +330,7 @@ class _AsfalothHeader extends StatelessWidget {
                   child: InkWell(
                     key: const Key('team-button'),
                     customBorder: const CircleBorder(),
-                    onTap: () => _showTeams(context),
+                    onTap: onTeamTap,
                     child: const SizedBox(
                       width: 38,
                       height: 38,
@@ -131,25 +344,69 @@ class _AsfalothHeader extends StatelessWidget {
                 ),
               ),
             ),
-            const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('🍜', style: TextStyle(fontSize: 22, height: 1)),
-                SizedBox(width: 6),
-                Text(
-                  '吃法',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
-                    height: 1,
-                  ),
+            GestureDetector(
+              key: const Key('brand-title'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onBrandTap,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('🍜', style: TextStyle(fontSize: 22, height: 1)),
+                    SizedBox(width: 6),
+                    Text(
+                      '吃法',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                        height: 1,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
             Align(
               alignment: Alignment.centerRight,
-              child: UserAvatar(email: userEmail),
+              child: userEmail == null
+                  ? Tooltip(
+                      message: '登录 / 注册',
+                      child: Material(
+                        color: AsfalothColors.surface,
+                        shape: const CircleBorder(
+                          side: BorderSide(color: AsfalothColors.border),
+                        ),
+                        child: InkWell(
+                          key: const Key('login-entry-button'),
+                          customBorder: const CircleBorder(),
+                          onTap: onAccountTap,
+                          child: const SizedBox(
+                            width: 38,
+                            height: 38,
+                            child: Icon(
+                              Icons.person_outline,
+                              size: 21,
+                              color: AsfalothColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : Tooltip(
+                      message: '我的',
+                      child: Material(
+                        color: const Color(0x00000000),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          key: const Key('profile-entry-button'),
+                          customBorder: const CircleBorder(),
+                          onTap: onAccountTap,
+                          child: UserAvatar(email: userEmail!),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),

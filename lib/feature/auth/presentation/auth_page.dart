@@ -1,18 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/auth/auth_scope.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/designsystem/asfaloth_theme.dart';
 
 enum AuthMode { login, register }
 
-typedef AuthSubmitCallback =
-    Future<String?> Function(AuthMode mode, String email, String password);
-
-/// Auth screen scaffold. Wire [onSubmit] to the backend auth API later.
+/// Login/register page backed by the auth API contract.
 class AuthPage extends StatefulWidget {
-  const AuthPage({super.key, this.initialMode = AuthMode.login, this.onSubmit});
+  const AuthPage({super.key, this.initialMode = AuthMode.login});
 
   final AuthMode initialMode;
-  final AuthSubmitCallback? onSubmit;
+
+  static Route<void> route({AuthMode initialMode = AuthMode.login}) {
+    return MaterialPageRoute<void>(
+      builder: (_) => AuthPage(initialMode: initialMode),
+    );
+  }
 
   @override
   State<AuthPage> createState() => _AuthPageState();
@@ -23,9 +27,7 @@ class _AuthPageState extends State<AuthPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   late AuthMode _mode;
-  bool _busy = false;
-  String? _message;
-  bool _isError = false;
+  String? _localMessage;
 
   @override
   void initState() {
@@ -40,60 +42,65 @@ class _AuthPageState extends State<AuthPage> {
     super.dispose();
   }
 
+  void _toggleMode() {
+    final auth = AuthScope.of(context);
+    auth.clearError();
+    setState(() {
+      _mode = _mode == AuthMode.register ? AuthMode.login : AuthMode.register;
+      _localMessage = null;
+    });
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
-    setState(() {
-      _busy = true;
-      _message = null;
-      _isError = false;
-    });
-
-    try {
-      final callback = widget.onSubmit;
-      if (callback == null) {
-        setState(() {
-          _isError = false;
-          _message =
-              '界面框架已就绪：后续接入 POST /api/v1/auth/'
-              '${_mode == AuthMode.login ? 'login' : 'register'}。';
-        });
-        return;
-      }
-      final error = await callback(
-        _mode,
-        _emailController.text.trim(),
-        _passwordController.text,
-      );
-      if (!mounted) return;
-      setState(() {
-        _isError = error != null;
-        _message = error ?? '登录成功';
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _isError = true;
-        _message = '请求失败：$error';
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _busy = false);
+    final auth = AuthScope.of(context);
+    setState(() => _localMessage = null);
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final ok = _mode == AuthMode.register
+        ? await auth.register(email, password)
+        : await auth.login(email, password);
+    if (!mounted) {
+      return;
+    }
+    if (ok) {
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.pop();
+      } else {
+        setState(() => _localMessage = '登录成功');
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = AuthScope.of(context);
     final isRegister = _mode == AuthMode.register;
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final errorText = auth.error;
+    final message = errorText ?? _localMessage;
+    final isError = errorText != null;
+
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
             Row(
               children: [
+                if (canPop)
+                  IconButton(
+                    key: const Key('auth-back'),
+                    tooltip: '返回',
+                    onPressed: auth.busy
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back),
+                    color: AsfalothColors.textPrimary,
+                  ),
                 const _BrandMark(),
                 const SizedBox(width: 12),
                 Expanded(
@@ -106,25 +113,20 @@ class _AuthPageState extends State<AuthPage> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const Text(
-                        '拍下食物，看懂营养',
-                        style: TextStyle(
+                      Text(
+                        AppConfig.apiBaseUrl,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
                           color: AsfalothColors.textSecondary,
-                          fontSize: 12,
+                          fontSize: 11,
                         ),
                       ),
                     ],
                   ),
                 ),
                 TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                          _mode = isRegister
-                              ? AuthMode.login
-                              : AuthMode.register;
-                          _message = null;
-                        }),
+                  onPressed: auth.busy ? null : _toggleMode,
                   child: Text(isRegister ? '去登录' : '去注册'),
                 ),
               ],
@@ -139,7 +141,7 @@ class _AuthPageState extends State<AuthPage> {
             const SizedBox(height: 6),
             Text(
               isRegister
-                  ? '注册后会返回 Bearer token，客户端安全保存后即可调用业务接口。'
+                  ? '使用邮箱和密码注册，成功后会返回 Bearer token 并自动登录。'
                   : '使用邮箱和密码登录，获取 Bearer token。',
               style: const TextStyle(
                 color: AsfalothColors.textSecondary,
@@ -153,9 +155,11 @@ class _AuthPageState extends State<AuthPage> {
               child: Column(
                 children: [
                   TextFormField(
+                    key: const Key('auth-email'),
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
                     decoration: const InputDecoration(
                       labelText: '邮箱',
                       hintText: 'you@example.com',
@@ -170,10 +174,16 @@ class _AuthPageState extends State<AuthPage> {
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
+                    key: const Key('auth-password'),
                     controller: _passwordController,
                     obscureText: true,
                     textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => _submit(),
+                    autofillHints: [
+                      isRegister
+                          ? AutofillHints.newPassword
+                          : AutofillHints.password,
+                    ],
+                    onFieldSubmitted: (_) => auth.busy ? null : _submit(),
                     decoration: const InputDecoration(
                       labelText: '密码',
                       hintText: '至少 8 位',
@@ -188,7 +198,7 @@ class _AuthPageState extends State<AuthPage> {
                 ],
               ),
             ),
-            if (_message != null) ...[
+            if (message != null) ...[
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -196,23 +206,23 @@ class _AuthPageState extends State<AuthPage> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: (_isError
+                  color: (isError
                           ? AsfalothColors.danger
                           : AsfalothColors.success)
                       .withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: (_isError
+                    color: (isError
                             ? AsfalothColors.danger
                             : AsfalothColors.success)
                         .withValues(alpha: 0.25),
                   ),
                 ),
                 child: Text(
-                  _message!,
+                  message,
                   style: TextStyle(
                     fontSize: 12,
-                    color: _isError
+                    color: isError
                         ? AsfalothColors.danger
                         : AsfalothColors.success,
                   ),
@@ -221,9 +231,10 @@ class _AuthPageState extends State<AuthPage> {
             ],
             const SizedBox(height: 18),
             FilledButton(
-              onPressed: _busy ? null : _submit,
+              key: const Key('auth-submit'),
+              onPressed: auth.busy ? null : _submit,
               child: Text(
-                _busy
+                auth.busy
                     ? '正在提交...'
                     : isRegister
                         ? '注册并登录'

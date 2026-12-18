@@ -6,20 +6,20 @@ can be extended to iOS later.
 ## Project structure
 
 - `lib/app/`: application composition, theme wrapper, preview wrapper.
-- `lib/core/config/`: runtime configuration (`API_BASE_URL`, etc.).
+- `lib/core/config/`: runtime configuration (local/remote API environments).
+- `lib/core/auth/`: auth API client, controller, scope, and models.
 - `lib/core/designsystem/`: colors and shared Material theme.
-- `lib/core/model/`: stable client-side domain models (future).
-- `lib/core/network/`: API client and auth header integration (future).
 - `lib/feature/<name>/`: feature UI, state, and orchestration.
 - `lib/previews.dart`: `@Preview` functions for `flutter widget-preview`.
 - `lib/core/testing/`: test utilities and fakes (future).
 
 Current feature skeleton:
-- `feature/home`: shared header (teams, 吃法 brand, user avatar) and bottom navigation with 拍摄 / AI.
+- `feature/home`: shared header (teams, 吃法 brand, login placeholder/avatar) and bottom navigation with 拍摄 / AI; 5 taps on 吃法 opens developer mode.
 - `feature/capture`: capture tab with energy budget, 3:4 viewfinder placeholder, meal picker, shutter, and photo stack.
 - `feature/feed`: team photo stream placeholder opened by swiping up on 拍摄.
 - `feature/ai`: AI assistant placeholder.
-- `feature/auth`: auth screen scaffold with login/register UI and endpoint hints.
+- `feature/auth`: login/register page wired to the backend auth API.
+- `feature/profile`: 我的 page (personal overview, weight management, trend chart, weight/nutrition matrix).
 - `core/designsystem/user_avatar.dart`: Dart port of `@ebichu-cc/auth` `avatarFor`.
 
 Keep UI widgets declarative, keep network/data concerns out of widgets, and isolate
@@ -59,7 +59,8 @@ flutter widget-preview start
 ```
 
 The previewer generates `.widget_preview/` (gitignored). Current previews are in
-`lib/previews.dart`: `Home`, `Auth / Login`, `Auth / Register`.
+`lib/previews.dart`: `Home`, `Home / Logged in`, `Home / Over budget`, `Profile`,
+`Login`, `Register`.
 
 > On this Windows machine, Edge exits its launcher process immediately and
 > Chrome's sandbox cannot access the portable executable, so
@@ -90,25 +91,31 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 
 App package name: `cc.ebichu.asfaloth` · launcher name: `吃法`.
 
-To point the app at another backend, pass a build-time define:
-
-```sh
-flutter build apk --release --dart-define=API_BASE_URL=https://staging.asfaloth.ebichu.cc
-```
-
 > Release builds currently use the Flutter template debug signing key so the APK
 > can be installed directly on a personal device. Configure a proper Android
 > keystore before Play Store distribution.
 
 ## API integration
 
-Generate or implement the API client from the reviewed OpenAPI contract in
-`hogwarts-uni/contracts`. Do not guess response fields. Keep base URLs
-environment-specific and never embed server secrets (including LLM provider keys)
-in the app.
+The auth client follows the reviewed OpenAPI contract in `hogwarts-uni/contracts`
+(`openapi/openapi.yaml`). Do not guess response fields or embed server secrets
+(including LLM provider keys) in the app.
+
+API environments:
+
+- Remote (default): `https://asfaloth.ebichu.cc`
+- Local: `http://localhost:5173` (backend `pnpm run dev`)
+
+Tap the centered `吃法` title 5 consecutive times to open developer mode and switch
+the API base URL. Switching clears the in-memory login session.
 
 ## Authentication
 
-Integrate with the existing auth service only after its mobile flow is specified.
-Prefer platform-appropriate secure storage for refresh credentials. Do not store
-long-lived credentials in plain preferences or logs.
+- Logged out: header right shows a placeholder person icon that opens login/register.
+- Logged in: header right shows the deterministic `avatarFor` avatar that opens the
+  profile page.
+- Login/register/logout call the backend auth contract with bearer tokens; tokens are
+  currently kept in memory for the app session only. Platform secure storage is a
+  follow-up before release.
+- The profile page uses local mock health data until profile/health APIs exist; the
+  record-weight action updates the page in memory.

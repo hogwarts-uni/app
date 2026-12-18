@@ -1,12 +1,27 @@
+import 'package:flutter/foundation.dart';
+
+/// API environments selectable from developer mode.
+enum ApiEnvironment {
+  local('Local', 'http://localhost:5173'),
+  remote('Remote', 'https://asfaloth.ebichu.cc');
+
+  const ApiEnvironment(this.label, this.baseUrl);
+
+  final String label;
+  final String baseUrl;
+}
+
 /// Runtime configuration for the app.
-///
-/// Override at build/run time with:
-/// `--dart-define=API_BASE_URL=https://staging.asfaloth.ebichu.cc`
 abstract final class AppConfig {
   static const String appName = '吃法';
 
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://asfaloth.ebichu.cc',
-  );
+  /// Defaults to production (remote). Developer mode may switch it at runtime.
+  static final ValueNotifier<ApiEnvironment> environment =
+      ValueNotifier<ApiEnvironment>(ApiEnvironment.remote);
+
+  static String get apiBaseUrl => environment.value.baseUrl;
+
+  static void setEnvironment(ApiEnvironment value) {
+    environment.value = value;
+  }
 }
