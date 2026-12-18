@@ -114,8 +114,15 @@ the API base URL. Switching clears the in-memory login session.
 - Logged out: header right shows a placeholder person icon that opens login/register.
 - Logged in: header right shows the deterministic `avatarFor` avatar that opens the
   profile page.
-- Login/register/logout call the backend auth contract with bearer tokens; tokens are
-  currently kept in memory for the app session only. Platform secure storage is a
-  follow-up before release.
+- Login/register/logout call the backend auth contract with bearer tokens.
+- Sessions are persisted through the `AuthSessionStore` adapter:
+  - Android/iOS: `flutter_secure_storage` (Keystore / Keychain);
+  - Web / widget-preview: browser `localStorage` so interactive preview login
+    survives reloads (not equivalent to OS secure storage; production web should
+    prefer the backend HttpOnly cookie);
+  - Tests and seeded previews: in-memory adapter.
+- Persisted sessions restore on startup when `expiresAt` is still valid; expired
+  or malformed entries are cleared. Logout, 401 invalidation, and API environment
+  switching clear the stored session.
 - The profile page uses local mock health data until profile/health APIs exist; the
   record-weight action updates the page in memory.

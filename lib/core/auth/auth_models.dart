@@ -14,6 +14,14 @@ class AuthUser {
     }
     return AuthUser(id: id, email: email, createdAt: createdAt.toInt());
   }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'email': email,
+      'createdAt': createdAt,
+    };
+  }
 }
 
 class AuthSession {
@@ -40,5 +48,12 @@ class AuthSession {
       expiresAt: expiresAt.toInt(),
     );
   }
-}
 
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'user': user.toJson(),
+      'token': token,
+      'expiresAt': expiresAt,
+    };
+  }
+}

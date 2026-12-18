@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/auth/auth_api.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/auth/auth_scope.dart';
+import '../core/auth/auth_session_store_factory.dart';
 import '../core/designsystem/asfaloth_theme.dart';
 import '../feature/home/presentation/home_shell.dart';
 
@@ -25,7 +28,11 @@ class _AsfalothAppState extends State<AsfalothApp> {
   void initState() {
     super.initState();
     if (widget.authController == null) {
-      _ownedController = AuthController(AuthApi());
+      _ownedController = AuthController(
+        AuthApi(),
+        sessionStore: createPlatformAuthSessionStore(),
+      );
+      unawaited(_ownedController!.restoreSession());
     }
   }
 

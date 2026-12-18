@@ -1,13 +1,24 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/auth/auth_api.dart';
 import '../core/auth/auth_controller.dart';
 import '../core/auth/auth_scope.dart';
+import '../core/auth/auth_session_store_factory.dart';
 import '../core/designsystem/asfaloth_theme.dart';
 
 /// Shared wrapper for Flutter widget previews.
+///
+/// Uses the platform session adapter (browser localStorage on web preview) so
+/// interactive preview login survives reloads.
 Widget previewWrapper(Widget child) {
-  return previewWrapperWithAuth(child, AuthController(AuthApi()));
+  final controller = AuthController(
+    AuthApi(),
+    sessionStore: createPlatformAuthSessionStore(),
+  );
+  unawaited(controller.restoreSession());
+  return previewWrapperWithAuth(child, controller);
 }
 
 Widget previewWrapperWithAuth(Widget child, AuthController controller) {
