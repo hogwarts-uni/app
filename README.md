@@ -97,9 +97,14 @@ account ID `5cecff15026e2563fb5be47dece0997f` via
 requests), the workflow warns and skips the R2 upload while keeping the GitHub
 artifact.
 
-> Release APKs are currently signed with the Flutter template debug key so they
-> can be installed directly on a test device. Configure a real release keystore
-> before store distribution.
+Android `versionName` comes from `pubspec.yaml` (`0.1.0`). CI overrides
+`versionCode` with `flutter build apk --build-number <github.run_number>` so each
+workflow run gets a monotonically increasing version code.
+
+CI signs both debug and release APKs with the stable keystore configured through
+GitHub Secrets (see `Android signing` below) so updates work across builds. If
+the signing secrets are missing, the workflow warns and falls back to a
+temporary debug signature.
 
 ## Build installable Android APK
 
@@ -123,9 +128,80 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 
 App package name: `cc.ebichu.asfaloth` · launcher name: `吃法`.
 
-> Release builds currently use the Flutter template debug signing key so the APK
-> can be installed directly on a personal device. Configure a proper Android
-> keystore before Play Store distribution.
+> Without `android/key.properties`, local debug and release builds fall back to
+> the Flutter template debug signing key. Configure a stable keystore to make
+> local and CI builds update-compatible.
+
+## Android signing
+
+Create one stable keystore and keep it out of git (the repo ignores `*.jks`,
+`*.keystore`, and `android/key.properties`). Losing it prevents updating an
+installed app.
+
+1. Generate a keystore (JDK `keytool` is on `PATH` after the local setup):
+
+   ```sh
+   keytool -genkeypair -v \
+     -keystore asfaloth-upload.jks \
+     -alias asfaloth \
+     -keyalg RSA -keysize 2048 -validity 10000 \
+     -storetype PKCS12
+   ```
+
+   Use a strong store password; use the same value for the key password (or
+   press Enter where PKCS12 allows it).
+
+2. Base64-encode the keystore:
+
+   ```sh
+   # Git Bash / Linux / macOS
+   base64 -w 0 asfaloth-upload.jks > asfaloth-upload.b64
+   ```
+
+   ```powershell
+   # PowerShell alternative
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("asfaloth-upload.jks")) |
+     Set-Content -NoNewline asfaloth-upload.b64
+   ```
+
+3. Add secrets in `hogwarts-uni/app` → **Settings → Secrets and variables →
+   Actions → New repository secret**:
+
+   | Secret | Required | Notes |
+   | --- | --- | --- |
+   | `ANDROID_KEYSTORE_BASE64` | Yes | Single-line contents of `asfaloth-upload.b64` |
+   | `ANDROID_KEYSTORE_PASSWORD` | Yes | Keystore / store password |
+   | `ANDROID_KEY_ALIAS` | No | Defaults to `asfaloth` when omitted |
+   | `ANDROID_KEY_PASSWORD` | No | Defaults to `ANDROID_KEYSTORE_PASSWORD` |
+
+   Or with GitHub CLI:
+
+   ```sh
+   gh secret set ANDROID_KEYSTORE_BASE64 --repo hogwarts-uni/app < asfaloth-upload.b64
+   gh secret set ANDROID_KEYSTORE_PASSWORD --repo hogwarts-uni/app
+   # Optional:
+   gh secret set ANDROID_KEY_ALIAS --repo hogwarts-uni/app --body asfaloth
+   gh secret set ANDROID_KEY_PASSWORD --repo hogwarts-uni/app
+   ```
+
+   Delete the local `.b64` file after adding the secret.
+
+4. Optional local signing: copy the keystore to `android/keystore.jks` and create
+   the gitignored `android/key.properties`:
+
+   ```properties
+   storeFile=keystore.jks
+   storePassword=your-store-password
+   keyAlias=asfaloth
+   keyPassword=your-key-password
+   ```
+
+5. If a device has an app installed with a different signature (for example an
+   older CI build), uninstall it once before installing a newly signed build:
+
+   ```sh
+   adb uninstall cc.ebichu.asfaloth
+   ```
 
 ## API integration
 

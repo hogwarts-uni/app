@@ -97,6 +97,27 @@ jobs:
       - name: Install dependencies
         if: steps.scope.outputs.enabled == 'true'
         run: flutter pub get
+      - name: Configure Android signing
+        if: steps.scope.outputs.enabled == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASSWORD is not configured; using a temporary debug signature."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/keystore.jks
+          key_alias="${ANDROID_KEY_ALIAS:-asfaloth}"
+          key_password="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          {
+            printf 'storeFile=keystore.jks\n'
+            printf 'storePassword=%s\n' "$ANDROID_KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$key_alias"
+            printf 'keyPassword=%s\n' "$key_password"
+          } > android/key.properties
       - name: Build APK
         if: steps.scope.outputs.enabled == 'true'
         env:
@@ -104,8 +125,9 @@ jobs:
           BUILD_FLAG: ${{ matrix.build_flag }}
           APK_FILE: ${{ matrix.apk_file }}
           BUILD_TAG: ${{ steps.meta.outputs.tag }}
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          flutter build apk "$BUILD_FLAG"
+          flutter build apk "$BUILD_FLAG" --build-number "$BUILD_NUMBER"
           mkdir -p dist
           cp "build/app/outputs/flutter-apk/$APK_FILE" "dist/asfaloth-android-${APK_TYPE}-${BUILD_TAG}.apk"
       - name: Upload APK artifact
