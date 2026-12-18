@@ -1,11 +1,26 @@
 name: App CI
+
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      apk_type:
+        description: APK type to build
+        type: choice
+        default: both
+        options:
+          - both
+          - debug
+          - release
 
 permissions:
   contents: read
+
+concurrency:
+  group: app-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
@@ -20,23 +35,108 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Check for Flutter project
-        id: check
-        run: |
-          if [ -f pubspec.yaml ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "No pubspec.yaml yet; skipping Flutter checks."
-          fi
       - name: Install dependencies
-        if: steps.check.outputs.present == 'true'
         run: flutter pub get
       - name: Analyze and test
-        if: steps.check.outputs.present == 'true'
         run: |
           flutter analyze
           flutter test
-      - name: Build debug APK
-        if: steps.check.outputs.present == 'true'
-        run: flutter build apk --debug
+
+  build-apk:
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - type: debug
+            build_flag: --debug
+            apk_file: app-debug.apk
+          - type: release
+            build_flag: --release
+            apk_file: app-release.apk
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Resolve build scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_TYPE: ${{ inputs.apk_type }}
+          APK_TYPE: ${{ matrix.type }}
+        run: |
+          should_build=false
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$DISPATCH_TYPE" = "both" ] || [ "$DISPATCH_TYPE" = "$APK_TYPE" ]; then
+              should_build=true
+            fi
+          elif [ "$EVENT_NAME" = "push" ]; then
+            should_build=true
+          elif [ "$EVENT_NAME" = "pull_request" ] && [ "$APK_TYPE" = "debug" ]; then
+            should_build=true
+          fi
+          echo "enabled=$should_build" >> "$GITHUB_OUTPUT"
+      - name: Resolve build metadata
+        id: meta
+        run: |
+          version="$(sed -n 's/^version: *//p' pubspec.yaml | tr -d '\r' | head -n 1)"
+          version_name="$(printf '%s' "$version" | cut -d+ -f1)"
+          sha="$(git rev-parse --short HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=${version_name}-${sha}" >> "$GITHUB_OUTPUT"
+      - name: Install dependencies
+        if: steps.scope.outputs.enabled == 'true'
+        run: flutter pub get
+      - name: Build APK
+        if: steps.scope.outputs.enabled == 'true'
+        env:
+          APK_TYPE: ${{ matrix.type }}
+          BUILD_FLAG: ${{ matrix.build_flag }}
+          APK_FILE: ${{ matrix.apk_file }}
+          BUILD_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          flutter build apk "$BUILD_FLAG"
+          mkdir -p dist
+          cp "build/app/outputs/flutter-apk/$APK_FILE" "dist/asfaloth-android-${APK_TYPE}-${BUILD_TAG}.apk"
+      - name: Upload APK artifact
+        if: steps.scope.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: asfaloth-android-${{ matrix.type }}-${{ steps.meta.outputs.tag }}
+          path: dist/*.apk
+          if-no-files-found: error
+      - name: Check Cloudflare credentials
+        id: cf
+        if: steps.scope.outputs.enabled == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CLOUDFLARE_API_TOKEN secret is not configured; skipping R2 archive."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload APK to R2
+        if: steps.scope.outputs.enabled == 'true' && steps.cf.outputs.ready == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 5cecff15026e2563fb5be47dece0997f
+          APK_TYPE: ${{ matrix.type }}
+          BUILD_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          npx --yes wrangler@4.169.1 r2 object put \
+            "asfaloth/builds/android/${APK_TYPE}/asfaloth-android-${APK_TYPE}-${BUILD_TAG}.apk" \
+            --file="dist/asfaloth-android-${APK_TYPE}-${BUILD_TAG}.apk" \
+            --content-type=application/vnd.android.package-archive \
+            --remote --force

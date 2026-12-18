@@ -70,6 +70,37 @@ The previewer generates `.widget_preview/` (gitignored). Current previews are in
 > preview only. As a fallback, run `flutter widget-preview start --web-server`
 > and open the printed `http://localhost:<port>` URL manually.
 
+## CI builds and APK archive
+
+The `App CI` workflow (`.github/workflows/ci.yml`) runs `flutter analyze` and
+`flutter test`, then builds APKs:
+
+- `pull_request`: builds the debug APK only.
+- `push` to `main`: builds both debug and release APKs.
+- `workflow_dispatch`: choose `debug`, `release`, or `both`.
+
+Each built APK is renamed to
+`asfaloth-android-<debug|release>-<version>-<short-sha>.apk` and uploaded as a
+GitHub Actions artifact named
+`asfaloth-android-<debug|release>-<version_name>-<short-sha>`.
+
+On `main` pushes and manual runs, the same APK is also archived to the
+Cloudflare R2 bucket `asfaloth` at:
+
+```text
+builds/android/<debug|release>/asfaloth-android-<debug|release>-<version>-<short-sha>.apk
+```
+
+The upload uses the repository secret `CLOUDFLARE_API_TOKEN` with the pinned
+account ID `5cecff15026e2563fb5be47dece0997f` via
+`wrangler r2 object put`. If the secret is unavailable (for example on fork pull
+requests), the workflow warns and skips the R2 upload while keeping the GitHub
+artifact.
+
+> Release APKs are currently signed with the Flutter template debug key so they
+> can be installed directly on a test device. Configure a real release keystore
+> before store distribution.
+
 ## Build installable Android APK
 
 ```sh
