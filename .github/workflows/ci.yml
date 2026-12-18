@@ -134,7 +134,7 @@ jobs:
             echo "::error::Android apksigner was not found."
             exit 1
           fi
-          verification="$("$apksigner_path" verify --verbose --min-sdk-version 1 "$apk_path")"
+          verification="$("$apksigner_path" verify --verbose "$apk_path")"
           printf '%s\n' "$verification"
           grep -Fq 'Verified using v1 scheme (JAR signing): true' <<<"$verification"
           grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$verification"
