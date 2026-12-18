@@ -91,9 +91,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('opens the teams placeholder sheet from the header', (
-    tester,
-  ) async {
+  testWidgets('opens the team page from the header', (tester) async {
     _usePhoneViewport(tester);
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
@@ -101,8 +99,10 @@ void main() {
     await tester.tap(find.byKey(const Key('team-button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('我的团队'), findsOneWidget);
-    expect(find.textContaining('团队功能后补'), findsOneWidget);
+    expect(find.byKey(const Key('team-page')), findsOneWidget);
+    expect(find.text('饮食男女'), findsOneWidget);
+    expect(find.text('登录后查看我的团队'), findsOneWidget);
+    expect(find.byKey(const Key('team-invite-code-button')), findsOneWidget);
   });
 
   testWidgets('photo stack prompts login when logged out', (tester) async {

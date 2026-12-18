@@ -5,12 +5,13 @@ import '../../../core/config/app_config.dart';
 import '../../../core/designsystem/asfaloth_theme.dart';
 import '../../../core/designsystem/user_avatar.dart';
 import '../../../core/posts/post_api.dart';
-import '../../../core/widgets/placeholder_sheet.dart';
+import '../../../core/teams/team_api.dart';
 import '../../capture/media/capture_media_source.dart';
 import '../../ai/presentation/ai_page.dart';
 import '../../auth/presentation/auth_page.dart';
 import '../../capture/presentation/capture_page.dart';
 import '../../profile/presentation/profile_page.dart';
+import '../../teams/presentation/team_page.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({
@@ -19,12 +20,14 @@ class HomeShell extends StatefulWidget {
     this.targetKcal = 2000,
     this.captureMediaSource,
     this.postApi,
+    this.teamApi,
   });
 
   final int consumedKcal;
   final int targetKcal;
   final CaptureMediaSource? captureMediaSource;
   final PostApi? postApi;
+  final TeamApi? teamApi;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -153,12 +156,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _openTeams() {
-    showPlaceholderSheet(
-      context,
-      icon: Icons.groups_outlined,
-      title: '我的团队',
-      message: '已加入的团队将在这里展示（团队功能后补）。',
-    );
+    Navigator.of(context).push(TeamPage.route(teamApi: widget.teamApi));
   }
 
   @override

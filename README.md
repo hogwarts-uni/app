@@ -217,6 +217,19 @@ API environments:
 Tap the centered `吃法` title 5 consecutive times to open developer mode and switch
 the API base URL. Switching clears the in-memory login session.
 
+## Teams
+
+Tapping the header team icon opens the full page `饮食男女` (not a sheet):
+
+- Team list shows each joined team's name and overlapping left-to-right member
+  avatars; tapping opens a detail sheet with avatars in a grid, the reusable
+  invite code with a copy button, and a founder-only regenerate action.
+- The top-right filled invite-code icon opens a sheet to enter an invite code
+  and join a team.
+- The dashed `创建团队` entry matches team item height and opens a create-team
+  sheet (unique team name).
+- API client lives in `lib/core/teams/`; page lives in `lib/feature/teams/`.
+
 ## Authentication
 
 - Logged out: header right shows a placeholder person icon that opens login/register.

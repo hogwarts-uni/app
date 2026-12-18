@@ -35,6 +35,14 @@ class ApiException implements Exception {
         return '照片已被使用，请重新拍摄';
       case 'post-not-found':
         return '帖子不存在';
+      case 'team-name-taken':
+        return '团队名称已存在';
+      case 'team-not-found':
+        return '团队不存在';
+      case 'invalid-invite-code':
+        return '邀请码无效';
+      case 'not-team-founder':
+        return '只有团队创始人可以重新生成邀请码';
       case 'invalid-response':
         return '服务器返回了无法解析的响应';
       case 'internal-error':

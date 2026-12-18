@@ -8,6 +8,7 @@ import '../core/auth/auth_scope.dart';
 import '../core/auth/auth_session_store_factory.dart';
 import '../core/designsystem/asfaloth_theme.dart';
 import '../core/posts/post_api.dart';
+import '../core/teams/team_api.dart';
 import '../feature/capture/media/capture_media_source.dart';
 import '../feature/home/presentation/home_shell.dart';
 
@@ -17,12 +18,14 @@ class AsfalothApp extends StatefulWidget {
     this.authController,
     this.captureMediaSource,
     this.postApi,
+    this.teamApi,
   });
 
   /// Optional injection point for tests/previews. When omitted the app owns it.
   final AuthController? authController;
   final CaptureMediaSource? captureMediaSource;
   final PostApi? postApi;
+  final TeamApi? teamApi;
 
   @override
   State<AsfalothApp> createState() => _AsfalothAppState();
@@ -62,6 +65,7 @@ class _AsfalothAppState extends State<AsfalothApp> {
         home: HomeShell(
           captureMediaSource: widget.captureMediaSource,
           postApi: widget.postApi,
+          teamApi: widget.teamApi,
         ),
       ),
     );
