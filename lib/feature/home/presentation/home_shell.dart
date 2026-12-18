@@ -10,6 +10,7 @@ import '../../capture/media/capture_media_source.dart';
 import '../../ai/presentation/ai_page.dart';
 import '../../auth/presentation/auth_page.dart';
 import '../../capture/presentation/capture_page.dart';
+import '../../feed/presentation/feed_page.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../teams/presentation/team_page.dart';
 
@@ -37,6 +38,7 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   int _brandTapCount = 0;
   DateTime? _lastBrandTap;
+  bool _showFeed = false;
 
   void _handleBrandTap() {
     final now = DateTime.now();
@@ -159,38 +161,86 @@ class _HomeShellState extends State<HomeShell> {
     Navigator.of(context).push(TeamPage.route(teamApi: widget.teamApi));
   }
 
+  void _openFeed() {
+    if (_showFeed) {
+      return;
+    }
+    setState(() => _showFeed = true);
+  }
+
+  void _closeFeed() {
+    if (!_showFeed) {
+      return;
+    }
+    setState(() => _showFeed = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = AuthScope.of(context);
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Column(
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            _AsfalothHeader(
-              userEmail: auth.user?.email,
-              onBrandTap: _handleBrandTap,
-              onTeamTap: _openTeams,
-              onAccountTap: () {
-                Navigator.of(context).push(
-                  auth.isAuthenticated
-                      ? ProfilePage.route()
-                      : AuthPage.route(),
-                );
-              },
-            ),
-            Expanded(
-              child: IndexedStack(
-                index: _index,
-                children: [
-                  CapturePage(
-                    consumedKcal: widget.consumedKcal,
-                    targetKcal: widget.targetKcal,
-                    mediaSource: widget.captureMediaSource,
-                    postApi: widget.postApi,
+            Column(
+              children: [
+                _AsfalothHeader(
+                  userEmail: auth.user?.email,
+                  onBrandTap: _handleBrandTap,
+                  onTeamTap: _openTeams,
+                  onAccountTap: () {
+                    Navigator.of(context).push(
+                      auth.isAuthenticated
+                          ? ProfilePage.route()
+                          : AuthPage.route(),
+                    );
+                  },
+                ),
+                Expanded(
+                  child: IndexedStack(
+                    index: _index,
+                    children: [
+                      CapturePage(
+                        consumedKcal: widget.consumedKcal,
+                        targetKcal: widget.targetKcal,
+                        mediaSource: widget.captureMediaSource,
+                        postApi: widget.postApi,
+                        onOpenFeed: _openFeed,
+                      ),
+                      const AiPage(),
+                    ],
                   ),
-                  const AiPage(),
-                ],
+                ),
+              ],
+            ),
+            Positioned.fill(
+              child: ClipRect(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 280),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    return SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 1),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    );
+                  },
+                  child: _showFeed
+                      ? FeedPage(
+                          key: const ValueKey<String>('feed-page-overlay'),
+                          postApi: widget.postApi,
+                          teamApi: widget.teamApi,
+                          onClose: _closeFeed,
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey<String>('feed-closed'),
+                        ),
+                ),
               ),
             ),
           ],
@@ -198,16 +248,19 @@ class _HomeShellState extends State<HomeShell> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (value) => setState(() => _index = value),
+        onDestinationSelected: (value) => setState(() {
+          _index = value;
+          _showFeed = false;
+        }),
         destinations: const [
           NavigationDestination(
-            icon: _EmojiTabIcon('📷'),
-            selectedIcon: _EmojiTabIcon('📷'),
+            icon: Icon(Icons.camera_alt_rounded),
+            selectedIcon: Icon(Icons.camera_alt_rounded),
             label: '拍摄',
           ),
           NavigationDestination(
-            icon: _EmojiTabIcon('⭐'),
-            selectedIcon: _EmojiTabIcon('⭐'),
+            icon: _AiStarIcon(size: 22),
+            selectedIcon: _AiStarIcon(size: 24),
             label: 'AI',
           ),
         ],
@@ -291,14 +344,41 @@ class _EnvironmentOption extends StatelessWidget {
   }
 }
 
-class _EmojiTabIcon extends StatelessWidget {
-  const _EmojiTabIcon(this.emoji);
+class _AiStarIcon extends StatelessWidget {
+  const _AiStarIcon({required this.size});
 
-  final String emoji;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    return Text(emoji, style: const TextStyle(fontSize: 20, height: 1));
+    final color = IconTheme.of(context).color ?? AsfalothColors.textPrimary;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Positioned(
+            left: 0,
+            bottom: 0,
+            child: Icon(
+              Icons.star_rounded,
+              size: size * 0.84,
+              color: color,
+            ),
+          ),
+          Positioned(
+            right: 0,
+            top: 0,
+            child: Icon(
+              Icons.star_rounded,
+              size: size * 0.48,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

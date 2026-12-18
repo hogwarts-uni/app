@@ -64,9 +64,13 @@ void main() {
     expect(find.byKey(const Key('login-entry-button')), findsOneWidget);
     expect(find.byKey(const Key('brand-title')), findsOneWidget);
 
-    // Only two bottom tabs.
+    // Only two bottom tabs with monochrome icons.
     expect(find.text('拍摄'), findsOneWidget);
     expect(find.text('AI'), findsOneWidget);
+    expect(find.text('📷'), findsNothing);
+    expect(find.text('⭐'), findsNothing);
+    expect(find.byIcon(Icons.camera_alt_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.star_rounded), findsWidgets);
     expect(find.text('发现'), findsNothing);
     expect(find.text('健康'), findsNothing);
     expect(find.text('我的'), findsNothing);
@@ -138,7 +142,7 @@ void main() {
     expect(find.text('欢迎回来'), findsOneWidget);
   });
 
-  testWidgets('swiping up opens the team photo stream placeholder', (
+  testWidgets('swiping up slides the photo feed up from the bottom and keeps tabs', (
     tester,
   ) async {
     _usePhoneViewport(tester);
@@ -152,11 +156,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('团队照片流'), findsOneWidget);
-    expect(find.textContaining('按时间排序'), findsOneWidget);
+    expect(find.byKey(const Key('feed-page')), findsOneWidget);
+    expect(find.text('登录后查看团队照片流'), findsOneWidget);
+    expect(find.text('拍摄'), findsOneWidget);
+    expect(find.text('AI'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('feed-close')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('feed-page')), findsNothing);
     expect(find.byKey(const Key('camera-viewfinder')), findsOneWidget);
   });
 

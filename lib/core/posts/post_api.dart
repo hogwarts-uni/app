@@ -82,6 +82,7 @@ class PostApi {
     int limit = 20,
     String? cursor,
     bool mine = false,
+    bool team = false,
     int? from,
     int? to,
   }) async {
@@ -91,6 +92,9 @@ class PostApi {
     }
     if (mine) {
       query['mine'] = 'true';
+    }
+    if (team) {
+      query['team'] = 'true';
     }
     if (from != null) {
       query['from'] = '$from';
@@ -108,6 +112,36 @@ class PostApi {
     _throwIfError(response, 200);
     try {
       return PostListResponse.fromJson(_decodeObject(response));
+    } on FormatException catch (error) {
+      throw ApiException(
+        statusCode: response.statusCode,
+        message: error.message,
+        code: 'invalid-response',
+      );
+    }
+  }
+
+  Future<PostLikes> setLike({
+    required String token,
+    required String postId,
+    required bool liked,
+  }) async {
+    final uri = _uri('/api/v1/posts/${Uri.encodeComponent(postId)}/like');
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+    final response = liked
+        ? await _client.put(uri, headers: headers)
+        : await _client.delete(uri, headers: headers);
+    _throwIfError(response, 200);
+    try {
+      final payload = _decodeObject(response);
+      final likes = payload['likes'];
+      if (likes is! Map<String, dynamic>) {
+        throw const FormatException('Missing or invalid object: likes');
+      }
+      return PostLikes.fromJson(likes);
     } on FormatException catch (error) {
       throw ApiException(
         statusCode: response.statusCode,

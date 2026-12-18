@@ -28,6 +28,7 @@ class CapturePage extends StatefulWidget {
     this.targetKcal = 2000,
     this.mediaSource,
     this.postApi,
+    this.onOpenFeed,
     this.initialPhotos = const <CapturedPhoto>[],
   });
 
@@ -35,6 +36,7 @@ class CapturePage extends StatefulWidget {
   final int targetKcal;
   final CaptureMediaSource? mediaSource;
   final PostApi? postApi;
+  final VoidCallback? onOpenFeed;
   final List<CapturedPhoto> initialPhotos;
 
   @override
@@ -179,7 +181,12 @@ class _CapturePageState extends State<CapturePage>
   }
 
   void _openFeed() {
-    Navigator.of(context).push(FeedPage.route());
+    final callback = widget.onOpenFeed;
+    if (callback != null) {
+      callback();
+      return;
+    }
+    Navigator.of(context).push(FeedPage.route(postApi: _postApi));
   }
 
   void _openMeals() {

@@ -38,6 +38,41 @@ int _percentOf(double grams, double target) {
   return ((grams / target) * 100).round().clamp(0, 999);
 }
 
+List<String> feedNutritionTags(PostPhoto photo) {
+  final foodNames = photo.llmResults
+      .map((result) => result.name.trim())
+      .where((name) => name.isNotEmpty)
+      .map((name) => name.length > 8 ? '${name.substring(0, 8)}…' : name)
+      .toList();
+  final sample = sampleNutritionForPhoto(photo);
+  final tags = <String>[];
+  for (final metric in sample.metrics) {
+    final threshold = switch (metric.id) {
+      'protein' => 25,
+      'carbs' => 20,
+      'fat' => 15,
+      'fiber' => 8,
+      _ => 100,
+    };
+    if (metric.percent >= threshold) {
+      final label = switch (metric.id) {
+        'protein' => '高蛋白',
+        'carbs' => '碳水',
+        'fat' => '脂肪',
+        'fiber' => '膳食纤维',
+        _ => metric.label,
+      };
+      if (!tags.contains(label)) {
+        tags.add(label);
+      }
+    }
+  }
+  if (tags.isEmpty) {
+    tags.add('均衡');
+  }
+  return <String>[...foodNames, ...tags].take(4).toList();
+}
+
 /// Deterministic placeholder nutrition until LLM results are available.
 MealNutritionSample sampleNutritionForPhoto(PostPhoto photo) {
   final baseCalories = photo.totalCalories > 0 ? photo.totalCalories : 320;

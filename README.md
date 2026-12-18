@@ -17,7 +17,7 @@ Current feature skeleton:
 - `feature/home`: shared header (teams, 吃法 brand, login placeholder/avatar) and bottom navigation with 拍摄 / AI; 5 taps on 吃法 opens developer mode.
 - `feature/capture`: capture tab with energy budget, 3:4 live camera viewfinder, meal picker, shutter, photo stack, confirmation drawer, and post creation. See `Capture and posting` below.
 - `core/posts`: post models and API client for upload/create/list/get/like.
-- `feature/feed`: team photo stream placeholder opened by swiping up on 拍摄.
+- `feature/feed`: team photo feed pulled up from the bottom on 拍摄 (keeps bottom tabs); vertical full-page posts with horizontal photo carousel, stats/tags, and likes.
 - `feature/ai`: AI assistant placeholder.
 - `feature/auth`: login/register page wired to the backend auth API.
 - `feature/profile`: 我的 page (personal overview, weight management, trend chart, weight/nutrition matrix).
@@ -216,6 +216,23 @@ API environments:
 
 Tap the centered `吃法` title 5 consecutive times to open developer mode and switch
 the API base URL. Switching clears the in-memory login session.
+
+## Team photo feed
+
+Swiping up on the capture tab slides the photo feed up from the bottom inside the
+shell while keeping the bottom `拍摄 / AI` tabs visible. The top-left team icon
+and account flows are unaffected.
+
+- Posts are fetched from `GET /api/v1/posts?team=true&limit=5` (members of the
+  current user's teams) newest first, with cursor pagination near the end.
+- Each vertical page is one post: full-screen horizontal photo carousel, meal
+  label, calories, sample nutrition tags, photo slider, and a right-side like
+  button/count (`PUT/DELETE /api/v1/posts/{id}/like`; liked state uses a red
+  background).
+- Bottom-left info shows author avatar, display name, team name pill (small with
+  background), time, meal type, calorie info, nutrition tags, and the photo
+  slider.
+- The bottom tabs stay visible; tapping a tab or the down-chevron closes the feed.
 
 ## Teams
 

@@ -149,6 +149,7 @@ void main() {
       limit: 3,
       cursor: 'cursor-1',
       mine: true,
+      team: true,
       from: 1797500000,
       to: 1797600000,
     );
@@ -159,6 +160,7 @@ void main() {
       'limit': '3',
       'cursor': 'cursor-1',
       'mine': 'true',
+      'team': 'true',
       'from': '1797500000',
       'to': '1797600000',
     });
@@ -166,6 +168,42 @@ void main() {
     expect(page.items, hasLength(1));
     expect(page.items.first.id, 'post-2');
     expect(page.nextCursor, 'cursor-2');
+  });
+
+  test('setLike uses PUT/DELETE and parses likes', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.method == 'PUT') {
+        return _json({
+          'likes': {'count': 2, 'likedByMe': true},
+        }, 200);
+      }
+      return _json({
+        'likes': {'count': 1, 'likedByMe': false},
+      }, 200);
+    });
+    final api = PostApi(client: client, baseUrl: () => 'http://localhost:5173');
+
+    final liked = await api.setLike(
+      token: 'token-123',
+      postId: 'post-2',
+      liked: true,
+    );
+    expect(requests.last.method, 'PUT');
+    expect(requests.last.url.path, '/api/v1/posts/post-2/like');
+    expect(requests.last.headers['authorization'], 'Bearer token-123');
+    expect(liked.count, 2);
+    expect(liked.likedByMe, isTrue);
+
+    final unliked = await api.setLike(
+      token: 'token-123',
+      postId: 'post-2',
+      liked: false,
+    );
+    expect(requests.last.method, 'DELETE');
+    expect(unliked.count, 1);
+    expect(unliked.likedByMe, isFalse);
   });
 
   test('maps photo API errors to readable messages', () async {
