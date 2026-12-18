@@ -418,6 +418,77 @@ void main() {
     expect(find.text('最多上传 9 张照片'), findsOneWidget);
   });
 
+  testWidgets('selected drawer photo shows a delete action and removes it', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final source = FakeCaptureMediaSource();
+    final recorder = _PostApiRecorder();
+    await tester.pumpWidget(
+      _wrapCapture(
+        source: source,
+        postApi: recorder.api,
+        initialPhotos: [testPhoto('a'), testPhoto('b')],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('confirm-photos-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('drawer-photo-delete-0')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('drawer-photo-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('drawer-photo-delete-0')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('drawer-photo-delete-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('select-photo-hint')), findsOneWidget);
+    expect(find.byKey(const Key('drawer-photo-1')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('drawer-close-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('capture-thumbnail-0')), findsOneWidget);
+    expect(find.byKey(const Key('capture-thumbnail-1')), findsNothing);
+  });
+
+  testWidgets('dragging a capture thumbnail to the bottom deletes it', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final source = FakeCaptureMediaSource();
+    final recorder = _PostApiRecorder();
+    await tester.pumpWidget(
+      _wrapCapture(source: source, postApi: recorder.api),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('shutter-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shutter-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('capture-thumbnail-0')), findsOneWidget);
+    expect(find.byKey(const Key('capture-thumbnail-1')), findsOneWidget);
+
+    final start = tester.getCenter(
+      find.byKey(const Key('capture-thumbnail-0')),
+    );
+    final screenHeight =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 50));
+    await gesture.moveBy(const Offset(0, 40));
+    await tester.pump(const Duration(milliseconds: 50));
+    await gesture.moveTo(Offset(start.dx, screenHeight - 30));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('capture-delete-zone')), findsOneWidget);
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('capture-thumbnail-1')), findsNothing);
+    expect(find.text('1/9'), findsOneWidget);
+  });
+
   testWidgets('confirm failure keeps drawer open and shows error', (tester) async {
     _usePhoneViewport(tester);
     final source = FakeCaptureMediaSource();

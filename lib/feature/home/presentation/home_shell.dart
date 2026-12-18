@@ -236,6 +236,7 @@ class _HomeShellState extends State<HomeShell> {
                           postApi: widget.postApi,
                           teamApi: widget.teamApi,
                           onClose: _closeFeed,
+                          targetKcal: widget.targetKcal,
                         )
                       : const SizedBox.shrink(
                           key: ValueKey<String>('feed-closed'),

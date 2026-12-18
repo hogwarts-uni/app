@@ -210,23 +210,46 @@ void main() {
     expect(find.byKey(const Key('feed-vertical-pager')), findsOneWidget);
     expect(find.text('早餐小队'), findsWidgets);
     expect(find.text('demo'), findsOneWidget);
-    expect(find.text('午餐'), findsOneWidget);
-    expect(find.text('620 千卡'), findsOneWidget);
-    expect(find.text('本张 300 千卡'), findsOneWidget);
+    expect(find.textContaining('午餐'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('feed-calories-post-1'))).data,
+      '620',
+    );
+    expect(find.text('千卡'), findsOneWidget);
+    expect(find.text('占今日预算 31%'), findsOneWidget);
     expect(find.byKey(const Key('feed-photo-slider-post-1')), findsOneWidget);
-    expect(find.byKey(const Key('feed-nutrition-tags-post-1')), findsOneWidget);
+    expect(find.byKey(const Key('feed-macro-pills-post-1')), findsOneWidget);
+    expect(find.textContaining('蛋白 '), findsOneWidget);
+    expect(find.textContaining('碳水 '), findsOneWidget);
+    expect(find.textContaining('脂肪 '), findsOneWidget);
     expect(find.byKey(const Key('feed-like-count-post-1')), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const Key('feed-like-count-post-1'))).data,
       '3',
     );
 
+    final macroBefore = tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('feed-macro-protein-post-1')),
+            matching: find.byType(Text),
+          ),
+        )
+        .data;
     await tester.drag(
       find.byKey(const Key('feed-photo-pager-post-1')),
       const Offset(-320, 0),
     );
     await tester.pumpAndSettle();
-    expect(find.text('本张 320 千卡'), findsOneWidget);
+    final macroAfter = tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('feed-macro-protein-post-1')),
+            matching: find.byType(Text),
+          ),
+        )
+        .data;
+    expect(macroAfter, isNot(equals(macroBefore)));
 
     await tester.tap(find.byKey(const Key('feed-like-button-post-1')));
     await tester.pumpAndSettle();
@@ -259,8 +282,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('third'), findsOneWidget);
-    expect(find.text('晚餐'), findsOneWidget);
-    expect(find.text('480 千卡'), findsOneWidget);
+    expect(find.textContaining('晚餐'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('feed-calories-post-2'))).data,
+      '480',
+    );
     expect(
       postRequests.where(
         (request) => request.url.queryParameters['cursor'] == 'cursor-1',

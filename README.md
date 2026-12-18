@@ -229,9 +229,10 @@ and account flows are unaffected.
   label, calories, sample nutrition tags, photo slider, and a right-side like
   button/count (`PUT/DELETE /api/v1/posts/{id}/like`; liked state uses a red
   background).
-- Bottom-left info shows author avatar, display name, team name pill (small with
-  background), time, meal type, calorie info, nutrition tags, and the photo
-  slider.
+- Bottom-left info follows the compact feed layout: author avatar, display name,
+  team name pill, `今天/昨天/日期 HH:mm · 餐别`, large calorie number with
+  `千卡` and `占今日预算 N%`, then nutrient pills (`蛋白 N 克`, `碳水 N 克`,
+  `脂肪 N 克`, sample data) and the photo slider.
 - The bottom tabs stay visible; tapping a tab or the down-chevron closes the feed.
 
 ## Teams
@@ -271,7 +272,8 @@ Flow is specified in `hogwarts-uni/project` `product/capture-post-flow.md`.
 
 - Capture requires login; logged-out users are prompted and routed to auth.
 - Native Android/iOS uses the `camera` plugin with a 3:4 cover-cropped live preview,
-  shutter capture, and thumbnail strip (up to 9 photos).
+  shutter capture, and thumbnail strip (up to 9 photos). Captured thumbnails can
+  be dragged down to the bottom delete zone to remove them.
 - Web / widget-preview does not init the native camera plugin; tapping the
   viewfinder opens the browser file picker (`multiple`, JPEG/PNG/WebP).
 - After the first photo, a `✅` button appears next to the shutter. Tapping `✅`
@@ -279,8 +281,8 @@ Flow is specified in `hogwarts-uni/project` `product/capture-post-flow.md`.
   drawer.
 - The drawer selects meal type, shows a tilted/staggered photo row, and lets each
   photo independently pick calories (0–3000, 5-kcal steps). Tapping a photo brings
-  it forward with an accent border and shows the per-photo slider; calorie badges
-  may overflow the image corner.
+  it forward with an accent border, shows the per-photo slider, and shows a
+  top-right `×` delete action (larger hit area than the icon).
 - On confirm, photos upload to `POST /api/v1/uploads/photos` then the post is
   created with `POST /api/v1/posts`. Successful uploads are reused on retry within
   the same capture session; failures keep the drawer open with an error.

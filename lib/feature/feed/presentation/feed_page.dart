@@ -25,13 +25,31 @@ Color _parseAvatarColor(String hex) {
   return AsfalothColors.accent;
 }
 
+int _budgetPercent(int calories, int targetKcal) {
+  if (targetKcal <= 0) {
+    return 0;
+  }
+  return ((calories / targetKcal) * 100).round().clamp(0, 999);
+}
+
 String _formatFeedTime(int epochSeconds) {
   final local = DateTime.fromMillisecondsSinceEpoch(
     epochSeconds * 1000,
   ).toLocal();
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(local.year, local.month, local.day);
+  final diff = DateTime.utc(today.year, today.month, today.day)
+      .difference(DateTime.utc(day.year, day.month, day.day))
+      .inDays;
+  final dateLabel = switch (diff) {
+    0 => '今天',
+    1 => '昨天',
+    _ => '${local.month} 月 ${local.day} 日',
+  };
   final hour = local.hour.toString().padLeft(2, '0');
   final minute = local.minute.toString().padLeft(2, '0');
-  return '${local.month} 月 ${local.day} 日 $hour:$minute';
+  return '$dateLabel $hour:$minute';
 }
 
 class FeedPage extends StatefulWidget {
@@ -40,11 +58,13 @@ class FeedPage extends StatefulWidget {
     this.postApi,
     this.teamApi,
     this.onClose,
+    this.targetKcal = 2000,
   });
 
   final PostApi? postApi;
   final TeamApi? teamApi;
   final VoidCallback? onClose;
+  final int targetKcal;
 
   static Route<void> route({PostApi? postApi, TeamApi? teamApi}) {
     return PageRouteBuilder<void>(
@@ -486,6 +506,7 @@ class _FeedPageState extends State<FeedPage> {
               teamName: _teamNameByAuthor[post.author.id],
               token: _loadedToken,
               likes: _likesFor(post),
+              targetKcal: widget.targetKcal,
               onToggleLike: () => unawaited(_toggleLike(post)),
             );
           },
@@ -549,6 +570,7 @@ class _FeedPostPage extends StatefulWidget {
     required this.teamName,
     required this.token,
     required this.likes,
+    required this.targetKcal,
     required this.onToggleLike,
   });
 
@@ -556,6 +578,7 @@ class _FeedPostPage extends StatefulWidget {
   final String? teamName;
   final String? token;
   final PostLikes likes;
+  final int targetKcal;
   final VoidCallback onToggleLike;
 
   @override
@@ -656,58 +679,42 @@ class _FeedPostPageState extends State<_FeedPostPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   _FeedAvatar(
                     initial: post.author.avatar.initial,
                     bgColor: post.author.avatar.bgColor,
                     size: 34,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Flexible(
-                              child: Text(
-                                username,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  shadows: <Shadow>[
-                                    Shadow(
-                                      color: Colors.black54,
-                                      blurRadius: 6,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            _MealTag(label: mealTypeLabel(post.mealType)),
-                          ],
+                        Text(
+                          username,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            shadows: <Shadow>[
+                              Shadow(color: Colors.black54, blurRadius: 6),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 5),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: <Widget>[
-                            if (widget.teamName != null)
-                              _TeamTag(name: widget.teamName!),
-                            Text(
-                              _formatFeedTime(post.createdAt),
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.72),
-                                fontSize: 10.5,
-                              ),
-                            ),
-                          ],
+                        if (widget.teamName != null)
+                          _TeamTag(name: widget.teamName!),
+                        Text(
+                          '${_formatFeedTime(post.createdAt)} · ${mealTypeLabel(post.mealType)}',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.78),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ],
                     ),
@@ -716,45 +723,71 @@ class _FeedPostPageState extends State<_FeedPostPage> {
               ),
               const SizedBox(height: 8),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: <Widget>[
-                  const Text('🔥', style: TextStyle(fontSize: 15)),
-                  const SizedBox(width: 4),
                   Text(
-                    '${post.totalCalories} 千卡',
+                    '${post.totalCalories}',
+                    key: Key('feed-calories-${post.id}'),
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 20,
+                      fontSize: 44,
                       fontWeight: FontWeight.w900,
+                      height: 1,
+                      letterSpacing: -1,
                       shadows: <Shadow>[
-                        Shadow(color: Colors.black54, blurRadius: 8),
+                        Shadow(color: Colors.black54, blurRadius: 10),
                       ],
                     ),
                   ),
-                  if (photos.length > 1 && currentPhoto != null) ...<Widget>[
-                    const SizedBox(width: 8),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        '本张 ${currentPhoto.totalCalories} 千卡',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.75),
-                          fontSize: 10.5,
-                        ),
+                  const SizedBox(width: 6),
+                  const Text(
+                    '千卡',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      shadows: <Shadow>[
+                        Shadow(color: Colors.black54, blurRadius: 6),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      '占今日预算 ${_budgetPercent(post.totalCalories, widget.targetKcal)}%',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                  ],
+                  ),
                 ],
               ),
               if (currentPhoto != null) ...<Widget>[
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 Wrap(
-                  key: Key('feed-nutrition-tags-${post.id}'),
-                  spacing: 6,
-                  runSpacing: 6,
+                  key: Key('feed-macro-pills-${post.id}'),
+                  spacing: 8,
+                  runSpacing: 8,
                   children: <Widget>[
-                    for (final tag in feedNutritionTags(currentPhoto))
-                      _NutritionTag(text: tag),
+                    for (final metric
+                        in sampleNutritionForPhoto(currentPhoto).metrics)
+                      if (metric.id == 'protein' ||
+                          metric.id == 'carbs' ||
+                          metric.id == 'fat')
+                        _MacroPill(
+                          key: Key('feed-macro-${metric.id}-${post.id}'),
+                          label: switch (metric.id) {
+                            'protein' => '蛋白',
+                            'carbs' => '碳水',
+                            'fat' => '脂肪',
+                            _ => metric.label,
+                          },
+                          grams: metric.grams.round(),
+                        ),
                   ],
                 ),
               ],
@@ -833,31 +866,6 @@ class _FeedAvatar extends StatelessWidget {
   }
 }
 
-class _MealTag extends StatelessWidget {
-  const _MealTag({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
 class _TeamTag extends StatelessWidget {
   const _TeamTag({required this.name});
 
@@ -885,26 +893,31 @@ class _TeamTag extends StatelessWidget {
   }
 }
 
-class _NutritionTag extends StatelessWidget {
-  const _NutritionTag({required this.text});
+class _MacroPill extends StatelessWidget {
+  const _MacroPill({
+    super.key,
+    required this.label,
+    required this.grams,
+  });
 
-  final String text;
+  final String label;
+  final int grams;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.38),
+        color: Colors.black.withValues(alpha: 0.42),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.26)),
       ),
       child: Text(
-        text,
+        '$label $grams 克',
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w600,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

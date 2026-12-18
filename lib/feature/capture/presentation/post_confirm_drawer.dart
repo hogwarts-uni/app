@@ -17,11 +17,13 @@ class PostConfirmDrawer extends StatefulWidget {
     required this.photos,
     required this.initialMeal,
     required this.onConfirm,
+    required this.onDeletePhoto,
   });
 
   final List<CapturedPhoto> photos;
   final MealSlot initialMeal;
   final ConfirmPostCallback onConfirm;
+  final ValueChanged<String> onDeletePhoto;
 
   @override
   State<PostConfirmDrawer> createState() => _PostConfirmDrawerState();
@@ -31,6 +33,7 @@ class _PostConfirmDrawerState extends State<PostConfirmDrawer> {
   static const int _maxCalories = 3000;
 
   late MealSlot _meal;
+  late final List<CapturedPhoto> _photos;
   final Map<String, int> _calories = <String, int>{};
   final Set<String> _touched = <String>{};
   String? _selectedPhotoId;
@@ -41,7 +44,8 @@ class _PostConfirmDrawerState extends State<PostConfirmDrawer> {
   void initState() {
     super.initState();
     _meal = widget.initialMeal;
-    for (final photo in widget.photos) {
+    _photos = <CapturedPhoto>[...widget.photos];
+    for (final photo in _photos) {
       _calories[photo.id] = 0;
     }
   }
@@ -51,12 +55,34 @@ class _PostConfirmDrawerState extends State<PostConfirmDrawer> {
     if (id == null) {
       return null;
     }
-    for (final photo in widget.photos) {
+    for (final photo in _photos) {
       if (photo.id == id) {
         return photo;
       }
     }
     return null;
+  }
+
+  void _deletePhoto(String photoId) {
+    if (_submitting) {
+      return;
+    }
+    final index = _photos.indexWhere((photo) => photo.id == photoId);
+    if (index < 0) {
+      return;
+    }
+    widget.onDeletePhoto(photoId);
+    setState(() {
+      _photos.removeAt(index);
+      _calories.remove(photoId);
+      _touched.remove(photoId);
+      if (_selectedPhotoId == photoId) {
+        _selectedPhotoId = null;
+      }
+    });
+    if (_photos.isEmpty && mounted) {
+      Navigator.of(context).pop(false);
+    }
   }
 
   Future<void> _confirm() async {
@@ -151,13 +177,14 @@ class _PostConfirmDrawerState extends State<PostConfirmDrawer> {
               ),
               const SizedBox(height: 16),
               _PhotoStrip(
-                photos: widget.photos,
+                photos: _photos,
                 selectedPhotoId: _selectedPhotoId,
                 calories: _calories,
                 touched: _touched,
                 onSelect: (photoId) {
                   setState(() => _selectedPhotoId = photoId);
                 },
+                onDelete: _deletePhoto,
               ),
               const SizedBox(height: 8),
               if (selected == null)
@@ -184,8 +211,7 @@ class _PostConfirmDrawerState extends State<PostConfirmDrawer> {
                 _CalorieEditor(
                   key: ValueKey<String>('calorie-editor-${selected.id}'),
                   photoIndex:
-                      widget.photos.indexWhere((photo) => photo.id == selected.id) +
-                      1,
+                      _photos.indexWhere((photo) => photo.id == selected.id) + 1,
                   calories: _calories[selected.id] ?? 0,
                   maxCalories: _maxCalories,
                   enabled: !_submitting,
@@ -289,6 +315,7 @@ class _PhotoStrip extends StatelessWidget {
     required this.calories,
     required this.touched,
     required this.onSelect,
+    required this.onDelete,
   });
 
   final List<CapturedPhoto> photos;
@@ -296,6 +323,7 @@ class _PhotoStrip extends StatelessWidget {
   final Map<String, int> calories;
   final Set<String> touched;
   final ValueChanged<String> onSelect;
+  final ValueChanged<String> onDelete;
 
   static const double _cardWidth = 92;
   static const double _cardHeight = 116;
@@ -361,6 +389,7 @@ class _PhotoStrip extends StatelessWidget {
                         touched.contains(photos[index].id),
                     photoIndex: index,
                     onTap: () => onSelect(photos[index].id),
+                    onDelete: () => onDelete(photos[index].id),
                   ),
                 ),
               ),
@@ -379,6 +408,7 @@ class _PhotoCard extends StatelessWidget {
     required this.showBadge,
     required this.photoIndex,
     required this.onTap,
+    required this.onDelete,
   });
 
   final CapturedPhoto photo;
@@ -387,6 +417,7 @@ class _PhotoCard extends StatelessWidget {
   final bool showBadge;
   final int photoIndex;
   final VoidCallback onTap;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -439,10 +470,42 @@ class _PhotoCard extends StatelessWidget {
                 ),
               ),
             ),
+            if (selected)
+              Positioned(
+                top: -12,
+                right: -12,
+                child: GestureDetector(
+                  key: Key('drawer-photo-delete-$photoIndex'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onDelete,
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Center(
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.78),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.close,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (showBadge)
               Positioned(
-                top: -8,
-                right: -8,
+                bottom: -8,
+                left: -8,
                 child: Container(
                   key: Key('photo-calorie-badge-$photoIndex'),
                   padding: const EdgeInsets.symmetric(

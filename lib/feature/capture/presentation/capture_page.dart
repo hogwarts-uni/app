@@ -64,6 +64,8 @@ class _CapturePageState extends State<CapturePage>
   List<Post> _recentPosts = const <Post>[];
   Post? _publishedPostForStack;
   bool _loadingRecent = false;
+  String? _draggingPhotoId;
+  bool _dragOverDeleteZone = false;
 
   @override
   void initState() {
@@ -187,6 +189,20 @@ class _CapturePageState extends State<CapturePage>
       return;
     }
     Navigator.of(context).push(FeedPage.route(postApi: _postApi));
+  }
+
+  void _deletePhoto(String photoId) {
+    if (_capturing || _picking || _publishing) {
+      return;
+    }
+    if (!_photos.any((photo) => photo.id == photoId)) {
+      return;
+    }
+    setState(() {
+      _photos.removeWhere((photo) => photo.id == photoId);
+      _uploadedKeys.remove(photoId);
+    });
+    _showMessage('已删除照片');
   }
 
   void _openMeals() {
@@ -354,6 +370,15 @@ class _CapturePageState extends State<CapturePage>
           return PostConfirmDrawer(
             photos: List<CapturedPhoto>.unmodifiable(_photos),
             initialMeal: _meal,
+            onDeletePhoto: (photoId) {
+              if (!mounted) {
+                return;
+              }
+              setState(() {
+                _photos.removeWhere((photo) => photo.id == photoId);
+                _uploadedKeys.remove(photoId);
+              });
+            },
             onConfirm: (meal, caloriesByPhotoId) async {
               final error = await _submitPost(
                 token: token,
@@ -460,119 +485,166 @@ class _CapturePageState extends State<CapturePage>
         .expand((post) => post.photos.take(1))
         .take(2)
         .toList();
-    return GestureDetector(
-      key: const Key('capture-page'),
-      behavior: HitTestBehavior.opaque,
-      onVerticalDragStart: (_) => _verticalDrag = 0,
-      onVerticalDragUpdate: (details) => _verticalDrag += details.delta.dy,
-      onVerticalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        if (_verticalDrag < -60 || velocity < -300) {
-          _verticalDrag = 0;
-          _openFeed();
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    return DragTarget<String>(
+      key: const Key('capture-drag-target'),
+      onWillAcceptWithDetails: (details) {
+        setState(() => _draggingPhotoId = details.data);
+        return true;
+      },
+      onMove: (details) {
+        final inZone = details.offset.dy >= screenHeight - 150;
+        if (_draggingPhotoId != details.data ||
+            _dragOverDeleteZone != inZone) {
+          setState(() {
+            _draggingPhotoId = details.data;
+            _dragOverDeleteZone = inZone;
+          });
         }
       },
-      child: Column(
-        children: [
-          EnergyBudgetBar(
-            consumedKcal: widget.consumedKcal,
-            targetKcal: widget.targetKcal,
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Center(
-                child: AspectRatio(
-                  key: const Key('camera-viewfinder'),
-                  aspectRatio: 3 / 4,
-                  child: _ViewfinderArea(
-                    preview: _mediaSource.buildPreview(),
-                    isFilePickerPlatform: isWebPicker,
-                    initializing: _mediaSource.isInitializing,
-                    errorMessage: _mediaSource.errorMessage,
-                    busy: _capturing || _picking,
-                    photos: _photos,
-                    onRetry: () => unawaited(_mediaSource.initialize()),
-                    onPickTap: isWebPicker ? _pickPhotos : null,
+      onLeave: (_) {
+        if (_dragOverDeleteZone) {
+          setState(() => _dragOverDeleteZone = false);
+        }
+      },
+      onAcceptWithDetails: (details) {
+        final shouldDelete = _dragOverDeleteZone;
+        setState(() {
+          _draggingPhotoId = null;
+          _dragOverDeleteZone = false;
+        });
+        if (shouldDelete) {
+          _deletePhoto(details.data);
+        }
+      },
+      builder: (context, candidateData, rejectedData) {
+        return GestureDetector(
+          key: const Key('capture-page'),
+          behavior: HitTestBehavior.opaque,
+          onVerticalDragStart: (_) => _verticalDrag = 0,
+          onVerticalDragUpdate: (details) => _verticalDrag += details.delta.dy,
+          onVerticalDragEnd: (details) {
+            final velocity = details.primaryVelocity ?? 0;
+            if (_verticalDrag < -60 || velocity < -300) {
+              _verticalDrag = 0;
+              _openFeed();
+            }
+          },
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  EnergyBudgetBar(
+                    consumedKcal: widget.consumedKcal,
+                    targetKcal: widget.targetKcal,
                   ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          MealSelector(
-            initialMeal: MealSlot.lunch,
-            selectedMeal: _meal,
-            onChanged: (meal) {
-              if (!busy) {
-                setState(() => _meal = meal);
-              }
-            },
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 92,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
+                  Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(left: 24),
-                      child: _PhotoStack(
-                        photos: recentPhotos,
-                        token: _auth?.token,
-                        onTap: _openMeals,
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Center(
+                        child: AspectRatio(
+                          key: const Key('camera-viewfinder'),
+                          aspectRatio: 3 / 4,
+                          child: _ViewfinderArea(
+                            preview: _mediaSource.buildPreview(),
+                            isFilePickerPlatform: isWebPicker,
+                            initializing: _mediaSource.isInitializing,
+                            errorMessage: _mediaSource.errorMessage,
+                            busy: _capturing || _picking,
+                            photos: _photos,
+                            onRetry: () =>
+                                unawaited(_mediaSource.initialize()),
+                            onPickTap: isWebPicker ? _pickPhotos : null,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                _ShutterButton(
-                  busy: busy,
-                  progress: _longPressController,
-                  onTapDown: _onShutterTapDown,
-                  onTapUp: _onShutterTapUp,
-                  onTapCancel: _onShutterTapCancel,
-                ),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 14),
-                      child: hasPhotos
-                          ? _DoneButton(
-                              onPressed: busy ? null : _openPostDrawer,
-                            )
-                          : const SizedBox.shrink(),
+                  const SizedBox(height: 8),
+                  MealSelector(
+                    initialMeal: MealSlot.lunch,
+                    selectedMeal: _meal,
+                    onChanged: (meal) {
+                      if (!busy) {
+                        setState(() => _meal = meal);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 92,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 24),
+                              child: _PhotoStack(
+                                photos: recentPhotos,
+                                token: _auth?.token,
+                                onTap: _openMeals,
+                              ),
+                            ),
+                          ),
+                        ),
+                        _ShutterButton(
+                          busy: busy,
+                          progress: _longPressController,
+                          onTapDown: _onShutterTapDown,
+                          onTapUp: _onShutterTapUp,
+                          onTapCancel: _onShutterTapCancel,
+                        ),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 14),
+                              child: hasPhotos
+                                  ? _DoneButton(
+                                      onPressed: busy ? null : _openPostDrawer,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.keyboard_arrow_up,
-                  size: 16,
-                  color: AsfalothColors.textSecondary,
-                ),
-                SizedBox(width: 2),
-                Text(
-                  '上滑查看团队照片流',
-                  style: TextStyle(
-                    color: AsfalothColors.textSecondary,
-                    fontSize: 11,
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.keyboard_arrow_up,
+                          size: 16,
+                          color: AsfalothColors.textSecondary,
+                        ),
+                        SizedBox(width: 2),
+                        Text(
+                          '上滑查看团队照片流',
+                          style: TextStyle(
+                            color: AsfalothColors.textSecondary,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                ],
+              ),
+              if (_draggingPhotoId != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _DeleteDropZone(active: _dragOverDeleteZone),
                 ),
-              ],
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -677,7 +749,7 @@ class _ViewfinderArea extends StatelessWidget {
                   left: 10,
                   right: 10,
                   bottom: 10,
-                  child: _ThumbnailStrip(photos: photos),
+                  child: _ThumbnailStrip(photos: photos, draggable: !busy),
                 ),
               if (busy)
                 Positioned.fill(
@@ -707,9 +779,38 @@ class _ViewfinderArea extends StatelessWidget {
 }
 
 class _ThumbnailStrip extends StatelessWidget {
-  const _ThumbnailStrip({required this.photos});
+  const _ThumbnailStrip({
+    required this.photos,
+    required this.draggable,
+  });
 
   final List<CapturedPhoto> photos;
+  final bool draggable;
+
+  Widget _image(CapturedPhoto photo, {Key? key}) {
+    return ClipRRect(
+      key: key,
+      borderRadius: BorderRadius.circular(10),
+      child: Image.memory(
+        photo.bytes,
+        width: 44,
+        height: 52,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => Container(
+          width: 44,
+          height: 52,
+          color: AsfalothColors.surfaceHigh,
+          alignment: Alignment.center,
+          child: const Icon(
+            Icons.broken_image_outlined,
+            size: 18,
+            color: AsfalothColors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -730,30 +831,95 @@ class _ThumbnailStrip extends StatelessWidget {
           itemCount: photos.length,
           separatorBuilder: (_, _) => const SizedBox(width: 8),
           itemBuilder: (context, index) {
-            return ClipRRect(
+            final photo = photos[index];
+            final thumb = _image(
+              photo,
               key: Key('capture-thumbnail-$index'),
-              borderRadius: BorderRadius.circular(10),
-              child: Image.memory(
-                photos[index].bytes,
-                width: 44,
-                height: 52,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => Container(
-                  width: 44,
-                  height: 52,
-                  color: AsfalothColors.surfaceHigh,
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.broken_image_outlined,
-                    size: 18,
-                    color: AsfalothColors.textSecondary,
+            );
+            if (!draggable) {
+              return thumb;
+            }
+            return Draggable<String>(
+              data: photo.id,
+              affinity: Axis.vertical,
+              dragAnchorStrategy: pointerDragAnchorStrategy,
+              feedback: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width: 46,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: const <BoxShadow>[
+                      BoxShadow(
+                        color: Colors.black54,
+                        blurRadius: 10,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.memory(
+                      photo.bytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    ),
                   ),
                 ),
               ),
+              childWhenDragging: Opacity(opacity: 0.35, child: thumb),
+              child: thumb,
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class _DeleteDropZone extends StatelessWidget {
+  const _DeleteDropZone({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      key: const Key('capture-delete-zone'),
+      duration: const Duration(milliseconds: 140),
+      height: 84,
+      decoration: BoxDecoration(
+        color: active
+            ? const Color(0xCCD92D20)
+            : const Color(0xCC1A1A20),
+        border: Border(
+          top: BorderSide(
+            color: active
+                ? const Color(0xFFFFB4AB)
+                : AsfalothColors.border,
+          ),
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.delete_outline_rounded,
+            color: active ? Colors.white : AsfalothColors.textSecondary,
+            size: 24,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            active ? '松手删除照片' : '拖到页面底部删除',
+            style: TextStyle(
+              color: active ? Colors.white : AsfalothColors.textSecondary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
