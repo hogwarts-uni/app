@@ -4,7 +4,9 @@ import '../../../core/auth/auth_scope.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/designsystem/asfaloth_theme.dart';
 import '../../../core/designsystem/user_avatar.dart';
+import '../../../core/posts/post_api.dart';
 import '../../../core/widgets/placeholder_sheet.dart';
+import '../../capture/media/capture_media_source.dart';
 import '../../ai/presentation/ai_page.dart';
 import '../../auth/presentation/auth_page.dart';
 import '../../capture/presentation/capture_page.dart';
@@ -15,10 +17,14 @@ class HomeShell extends StatefulWidget {
     super.key,
     this.consumedKcal = 820,
     this.targetKcal = 2000,
+    this.captureMediaSource,
+    this.postApi,
   });
 
   final int consumedKcal;
   final int targetKcal;
+  final CaptureMediaSource? captureMediaSource;
+  final PostApi? postApi;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -182,6 +188,8 @@ class _HomeShellState extends State<HomeShell> {
                   CapturePage(
                     consumedKcal: widget.consumedKcal,
                     targetKcal: widget.targetKcal,
+                    mediaSource: widget.captureMediaSource,
+                    postApi: widget.postApi,
                   ),
                   const AiPage(),
                 ],

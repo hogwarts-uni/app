@@ -3,39 +3,10 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
+import '../network/api_exception.dart';
 import 'auth_models.dart';
 
-class ApiException implements Exception {
-  const ApiException({required this.statusCode, required this.message, this.code});
-
-  final int statusCode;
-  final String message;
-  final String? code;
-
-  String get displayMessage {
-    switch (code) {
-      case 'invalid-email':
-        return '请输入有效邮箱';
-      case 'weak-password':
-        return '密码至少 8 位';
-      case 'email-taken':
-        return '该邮箱已注册';
-      case 'invalid-credentials':
-        return '邮箱或密码错误';
-      case 'invalid-session':
-        return '登录已失效，请重新登录';
-      case 'invalid-request':
-        return '请求参数不完整';
-      case 'internal-error':
-        return '服务器错误，请稍后重试';
-      default:
-        return message;
-    }
-  }
-
-  @override
-  String toString() => 'ApiException($statusCode, $code: $message)';
-}
+export '../network/api_exception.dart';
 
 class AuthApi {
   AuthApi({http.Client? client, String Function()? baseUrl})

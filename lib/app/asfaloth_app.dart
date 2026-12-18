@@ -7,13 +7,22 @@ import '../core/auth/auth_controller.dart';
 import '../core/auth/auth_scope.dart';
 import '../core/auth/auth_session_store_factory.dart';
 import '../core/designsystem/asfaloth_theme.dart';
+import '../core/posts/post_api.dart';
+import '../feature/capture/media/capture_media_source.dart';
 import '../feature/home/presentation/home_shell.dart';
 
 class AsfalothApp extends StatefulWidget {
-  const AsfalothApp({super.key, this.authController});
+  const AsfalothApp({
+    super.key,
+    this.authController,
+    this.captureMediaSource,
+    this.postApi,
+  });
 
   /// Optional injection point for tests/previews. When omitted the app owns it.
   final AuthController? authController;
+  final CaptureMediaSource? captureMediaSource;
+  final PostApi? postApi;
 
   @override
   State<AsfalothApp> createState() => _AsfalothAppState();
@@ -50,7 +59,10 @@ class _AsfalothAppState extends State<AsfalothApp> {
         title: '吃法',
         debugShowCheckedModeBanner: false,
         theme: AsfalothTheme.dark(),
-        home: const HomeShell(),
+        home: HomeShell(
+          captureMediaSource: widget.captureMediaSource,
+          postApi: widget.postApi,
+        ),
       ),
     );
   }

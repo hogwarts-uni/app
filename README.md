@@ -15,7 +15,8 @@ can be extended to iOS later.
 
 Current feature skeleton:
 - `feature/home`: shared header (teams, 吃法 brand, login placeholder/avatar) and bottom navigation with 拍摄 / AI; 5 taps on 吃法 opens developer mode.
-- `feature/capture`: capture tab with energy budget, 3:4 viewfinder placeholder, meal picker, shutter, and photo stack.
+- `feature/capture`: capture tab with energy budget, 3:4 live camera viewfinder, meal picker, shutter, photo stack, confirmation drawer, and post creation. See `Capture and posting` below.
+- `core/posts`: post models and API client for upload/create/list/get/like.
 - `feature/feed`: team photo stream placeholder opened by swiping up on 拍摄.
 - `feature/ai`: AI assistant placeholder.
 - `feature/auth`: login/register page wired to the backend auth API.
@@ -126,3 +127,31 @@ the API base URL. Switching clears the in-memory login session.
   switching clear the stored session.
 - The profile page uses local mock health data until profile/health APIs exist; the
   record-weight action updates the page in memory.
+
+## Capture and posting
+
+Flow is specified in `hogwarts-uni/project` `product/capture-post-flow.md`.
+
+- Capture requires login; logged-out users are prompted and routed to auth.
+- Native Android/iOS uses the `camera` plugin with a 3:4 cover-cropped live preview,
+  shutter capture, and thumbnail strip (up to 9 photos).
+- Web / widget-preview does not init the native camera plugin; tapping the
+  viewfinder opens the browser file picker (`multiple`, JPEG/PNG/WebP).
+- After the first photo, a `✅` button appears next to the shutter. Tapping `✅`
+  or long-pressing the shutter (~800 ms progress ring) opens the confirmation
+  drawer.
+- The drawer selects meal type, shows a tilted/staggered photo row, and lets each
+  photo independently pick calories (0–3000, 5-kcal steps). Tapping a photo brings
+  it forward with an accent border and shows the per-photo slider; calorie badges
+  may overflow the image corner.
+- On confirm, photos upload to `POST /api/v1/uploads/photos` then the post is
+  created with `POST /api/v1/posts`. Successful uploads are reused on retry within
+  the same capture session; failures keep the drawer open with an error.
+
+Permissions:
+- Android: `android.permission.CAMERA` (runtime permission handled by `camera`).
+- iOS: `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` in
+  `ios/Runner/Info.plist`.
+
+Testing notes: inject `CaptureMediaSource` fakes in widget tests instead of using
+native camera channels (`test/support/fakes.dart`).

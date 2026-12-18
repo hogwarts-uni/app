@@ -13,6 +13,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fakes.dart';
+
+AsfalothApp _app({AuthController? authController}) {
+  return AsfalothApp(
+    authController: authController,
+    captureMediaSource: FakeCaptureMediaSource(),
+  );
+}
+
 void _usePhoneViewport(WidgetTester tester) {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
@@ -46,7 +55,7 @@ void main() {
     tester,
   ) async {
     _usePhoneViewport(tester);
-    await tester.pumpWidget(const AsfalothApp());
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
     expect(find.text('吃法'), findsOneWidget);
@@ -86,7 +95,7 @@ void main() {
     tester,
   ) async {
     _usePhoneViewport(tester);
-    await tester.pumpWidget(const AsfalothApp());
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('team-button')));
@@ -100,7 +109,7 @@ void main() {
     tester,
   ) async {
     _usePhoneViewport(tester);
-    await tester.pumpWidget(const AsfalothApp());
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('photo-stack')));
@@ -110,22 +119,23 @@ void main() {
     expect(find.textContaining('待实现'), findsOneWidget);
   });
 
-  testWidgets('shutter shows placeholder feedback', (tester) async {
+  testWidgets('shutter prompts login when logged out', (tester) async {
     _usePhoneViewport(tester);
-    await tester.pumpWidget(const AsfalothApp());
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('shutter-button')));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.text('拍摄与营养分析功能待接入'), findsOneWidget);
+    expect(find.text('请先登录后再拍摄'), findsOneWidget);
+    expect(find.text('欢迎回来'), findsOneWidget);
   });
 
   testWidgets('swiping up opens the team photo stream placeholder', (
     tester,
   ) async {
     _usePhoneViewport(tester);
-    await tester.pumpWidget(const AsfalothApp());
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
     await tester.fling(
@@ -145,7 +155,7 @@ void main() {
 
   testWidgets('AI tab opens its placeholder page', (tester) async {
     _usePhoneViewport(tester);
-    await tester.pumpWidget(const AsfalothApp());
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('AI'));
@@ -158,7 +168,11 @@ void main() {
     _usePhoneViewport(tester);
     await tester.pumpWidget(
       _shellWithAuth(
-        const HomeShell(consumedKcal: 2300, targetKcal: 2000),
+        HomeShell(
+          consumedKcal: 2300,
+          targetKcal: 2000,
+          captureMediaSource: FakeCaptureMediaSource(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -192,7 +206,7 @@ void main() {
     tester,
   ) async {
     _usePhoneViewport(tester);
-    await tester.pumpWidget(const AsfalothApp());
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
     expect(AppConfig.apiBaseUrl, 'https://asfaloth.ebichu.cc');
@@ -245,7 +259,7 @@ void main() {
     final auth = AuthController(
       AuthApi(client: client, baseUrl: () => 'http://localhost:5173'),
     );
-    await tester.pumpWidget(AsfalothApp(authController: auth));
+    await tester.pumpWidget(_app(authController: auth));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('login-entry-button')));
@@ -351,7 +365,7 @@ void main() {
     final auth = AuthController(
       AuthApi(client: client, baseUrl: () => 'http://localhost:5173'),
     );
-    await tester.pumpWidget(AsfalothApp(authController: auth));
+    await tester.pumpWidget(_app(authController: auth));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('login-entry-button')));
@@ -385,7 +399,7 @@ void main() {
     final auth = AuthController(
       AuthApi(client: client, baseUrl: () => 'http://localhost:5173'),
     );
-    await tester.pumpWidget(AsfalothApp(authController: auth));
+    await tester.pumpWidget(_app(authController: auth));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('login-entry-button')));
