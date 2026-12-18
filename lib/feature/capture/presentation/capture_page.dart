@@ -63,7 +63,6 @@ class _CapturePageState extends State<CapturePage>
   String? _loadedRecentToken;
   List<Post> _recentPosts = const <Post>[];
   Post? _publishedPostForStack;
-  bool _loadingRecent = false;
   String? _draggingPhotoId;
   bool _dragOverDeleteZone = false;
 
@@ -114,7 +113,11 @@ class _CapturePageState extends State<CapturePage>
     if (token == _loadedRecentToken) {
       return;
     }
+    final previousToken = _loadedRecentToken;
     _loadedRecentToken = token;
+    if (previousToken != null) {
+      PostApi.clearCachedPosts(token: previousToken);
+    }
     if (token == null) {
       if (mounted) {
         setState(() => _recentPosts = const <Post>[]);
@@ -126,20 +129,38 @@ class _CapturePageState extends State<CapturePage>
 
   Future<void> _loadRecentPosts(String token) async {
     final api = _postApi;
-    if (api == null || _loadingRecent) {
+    if (api == null) {
       return;
     }
-    _loadingRecent = true;
+    final cacheScope = _auth?.user?.id;
+    final cached = cacheScope == null
+        ? api.cachedPosts(token: token, limit: 2, mine: true)
+        : await api.restoreCachedPosts(
+            token: token,
+            cacheScope: cacheScope,
+            limit: 2,
+            mine: true,
+          );
+    if (!mounted || _auth?.token != token) {
+      return;
+    }
+    if (cached != null && mounted && _auth?.token == token) {
+      setState(() => _recentPosts = cached.items.take(2).toList());
+    }
     try {
-      final page = await api.listPosts(token: token, limit: 2, mine: true);
+      final page = await api.listPosts(
+        token: token,
+        limit: 2,
+        mine: true,
+        cacheScope: cacheScope,
+      );
       if (!mounted || _auth?.token != token) {
         return;
       }
       setState(() => _recentPosts = page.items.take(2).toList());
+      await precachePostImages(context, page.items.take(2), token);
     } on Object {
       // Keep whatever thumbnails are already displayed.
-    } finally {
-      _loadingRecent = false;
     }
   }
 

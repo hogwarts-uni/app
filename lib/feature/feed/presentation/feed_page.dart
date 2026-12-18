@@ -85,7 +85,7 @@ class FeedPage extends StatefulWidget {
 }
 
 class _FeedPageState extends State<FeedPage> {
-  static const int _pageSize = 5;
+  static const int _pageSize = 3;
 
   late final PostApi _postApi;
   late final bool _ownsPostApi;
@@ -164,7 +164,11 @@ class _FeedPageState extends State<FeedPage> {
       return;
     }
     _initialized = true;
+    final previousToken = _loadedToken;
     _loadedToken = token;
+    if (previousToken != null && previousToken != token) {
+      PostApi.clearCachedPosts(token: previousToken);
+    }
     if (token == null) {
       if (mounted) {
         setState(() {
@@ -190,16 +194,51 @@ class _FeedPageState extends State<FeedPage> {
     if (token == null) {
       return;
     }
+    final cacheScope = _auth?.user?.id;
+    var cached = _postApi.cachedPosts(
+      token: token,
+      limit: _pageSize,
+      team: true,
+    );
     setState(() {
-      _loading = true;
+      _loading = cached == null;
       _loadingMore = false;
       _error = null;
+      _posts
+        ..clear()
+        ..addAll(cached?.items ?? const <Post>[]);
+      _likeOverrides.clear();
+      _nextCursor = cached?.nextCursor;
+      _hasMore = cached?.nextCursor != null;
     });
+    if (cached == null && cacheScope != null) {
+      cached = await _postApi.restoreCachedPosts(
+        token: token,
+        cacheScope: cacheScope,
+        limit: _pageSize,
+        team: true,
+      );
+      if (!mounted || generation != _loadGeneration) {
+        return;
+      }
+      final restored = cached;
+      if (restored != null) {
+        setState(() {
+          _posts
+            ..clear()
+            ..addAll(restored.items);
+          _nextCursor = restored.nextCursor;
+          _hasMore = restored.nextCursor != null;
+          _loading = false;
+        });
+      }
+    }
     try {
       final postsFuture = _postApi.listPosts(
         token: token,
         limit: _pageSize,
         team: true,
+        cacheScope: cacheScope,
       );
       final teamsFuture = _teamApi.listTeams(token: token);
       final page = await postsFuture;
@@ -226,6 +265,7 @@ class _FeedPageState extends State<FeedPage> {
         _hasMore = page.nextCursor != null;
         _loading = false;
       });
+      await precachePostImages(context, page.items, token);
       if (_verticalController.hasClients) {
         _verticalController.jumpToPage(0);
       }
