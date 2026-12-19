@@ -1354,7 +1354,13 @@ class _PhotoStack extends StatelessWidget {
       content = ClipRRect(
         key: Key('recent-photo-$index'),
         borderRadius: BorderRadius.circular(11),
-        child: PostPhotoImage(photo: photo, token: token, width: size, height: size),
+        child: PostPhotoImage(
+          key: ValueKey<String>(photo.id),
+          photo: photo,
+          token: token,
+          width: size,
+          height: size,
+        ),
       );
     } else {
       content = Container(

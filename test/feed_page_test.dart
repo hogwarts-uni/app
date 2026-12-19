@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:asfaloth/core/auth/auth_api.dart';
@@ -318,4 +319,80 @@ void main() {
     expect(find.text('加入或创建团队后查看团队照片流'), findsOneWidget);
     expect(find.byKey(const Key('feed-page')), findsOneWidget);
   });
+
+  testWidgets(
+    'keeps the current post when a new post is inserted at the top',
+    (tester) async {
+      _usePhoneViewport(tester);
+      final refreshedPosts = Completer<http.Response>();
+      var postRequestCount = 0;
+      final postClient = MockClient((request) async {
+        postRequestCount += 1;
+        if (postRequestCount == 1) {
+          return _json({
+            'items': [
+              for (final id in ['post-b', 'post-c'])
+                _postJson(
+                  id: id,
+                  authorId: 'user-2',
+                  displayName: id,
+                  initial: 'D',
+                  mealType: 'lunch',
+                  totalCalories: 300,
+                  createdAt: 1797577200,
+                  photoCalories: [],
+                ),
+            ],
+            'nextCursor': null,
+          }, 200);
+        }
+        return refreshedPosts.future;
+      });
+      final teamClient = MockClient((request) async {
+        return _json({
+          'teams': [_teamJson()],
+        }, 200);
+      });
+      final postApi = PostApi(
+        client: postClient,
+        baseUrl: () => 'http://test.local',
+      );
+      final teamApi = TeamApi(
+        client: teamClient,
+        baseUrl: () => 'http://test.local',
+      );
+
+      await postApi.listPosts(token: 'token-123', limit: 3, team: true);
+      await tester.pumpWidget(_wrap(postApi, teamApi));
+      await tester.pumpAndSettle();
+
+      final pager = find.byKey(const Key('feed-vertical-pager'));
+      final controller = tester.widget<PageView>(pager).controller!;
+      expect(controller.page, 0);
+      expect(find.text('post-b'), findsOneWidget);
+
+      refreshedPosts.complete(
+        _json({
+          'items': [
+            for (final id in ['post-a', 'post-b', 'post-c'])
+              _postJson(
+                id: id,
+                authorId: 'user-2',
+                displayName: id,
+                initial: 'D',
+                mealType: 'dinner',
+                totalCalories: 350,
+                createdAt: 1797580000,
+                photoCalories: [],
+              ),
+          ],
+          'nextCursor': null,
+        }, 200),
+      );
+      await tester.pumpAndSettle();
+
+      expect(controller.page, 1);
+      expect(find.text('post-b'), findsOneWidget);
+    },
+  );
 }
