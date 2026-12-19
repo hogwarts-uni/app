@@ -108,6 +108,7 @@ class _FeedPageState extends State<FeedPage> {
   bool _loadingMore = false;
   String? _error;
   int _loadGeneration = 0;
+  String? _currentPostId;
 
   @override
   void initState() {
@@ -173,6 +174,7 @@ class _FeedPageState extends State<FeedPage> {
       if (mounted) {
         setState(() {
           _posts.clear();
+          _currentPostId = null;
           _likeOverrides.clear();
           _teamNameByAuthor.clear();
           _nextCursor = null;
@@ -205,9 +207,7 @@ class _FeedPageState extends State<FeedPage> {
       _loadingMore = false;
       _error = null;
       if (cached != null) {
-        _posts
-          ..clear()
-          ..addAll(cached.items);
+        _replacePosts(cached.items);
         _likeOverrides.clear();
         _nextCursor = cached.nextCursor;
         _hasMore = cached.nextCursor != null;
@@ -226,9 +226,7 @@ class _FeedPageState extends State<FeedPage> {
       final restored = cached;
       if (restored != null) {
         setState(() {
-          _posts
-            ..clear()
-            ..addAll(restored.items);
+          _replacePosts(restored.items);
           _nextCursor = restored.nextCursor;
           _hasMore = restored.nextCursor != null;
           _loading = false;
@@ -255,9 +253,7 @@ class _FeedPageState extends State<FeedPage> {
         }
       }
       setState(() {
-        _posts
-          ..clear()
-          ..addAll(page.items);
+        _replacePosts(page.items);
         _likeOverrides.clear();
         _teamNameByAuthor
           ..clear()
@@ -345,8 +341,58 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   void _onVerticalPageChanged(int index) {
+    if (index >= 0 && index < _posts.length) {
+      _currentPostId = _posts[index].id;
+    }
     if (_hasMore && !_loadingMore && index >= _posts.length - 2) {
       unawaited(_loadMore());
+    }
+  }
+
+  void _replacePosts(List<Post> posts) {
+    final previousIndex = _verticalController.hasClients
+        ? (_verticalController.page?.round() ?? 0)
+        : 0;
+    final currentPostId = _currentPostId ??
+        (previousIndex >= 0 && previousIndex < _posts.length
+            ? _posts[previousIndex].id
+            : null);
+    final retainedIndex = currentPostId == null
+        ? -1
+        : posts.indexWhere((post) => post.id == currentPostId);
+    final int nextIndex;
+    if (posts.isEmpty) {
+      nextIndex = 0;
+    } else if (retainedIndex >= 0) {
+      nextIndex = retainedIndex;
+    } else {
+      nextIndex = previousIndex.clamp(0, posts.length - 1);
+    }
+
+    _posts
+      ..clear()
+      ..addAll(posts);
+    _currentPostId = posts.isEmpty ? null : posts[nextIndex].id;
+
+    if (_verticalController.hasClients &&
+        _verticalController.page?.round() != nextIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_verticalController.hasClients || _posts.isEmpty) {
+          return;
+        }
+        final currentIndex = _currentPostId == null
+            ? -1
+            : _posts.indexWhere((post) => post.id == _currentPostId);
+        final int targetIndex;
+        if (currentIndex >= 0) {
+          targetIndex = currentIndex;
+        } else {
+          targetIndex = nextIndex.clamp(0, _posts.length - 1);
+        }
+        if (_verticalController.page?.round() != targetIndex) {
+          _verticalController.jumpToPage(targetIndex);
+        }
+      });
     }
   }
 

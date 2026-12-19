@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:asfaloth/core/auth/auth_api.dart';
@@ -6,6 +7,7 @@ import 'package:asfaloth/core/auth/auth_models.dart';
 import 'package:asfaloth/core/auth/auth_scope.dart';
 import 'package:asfaloth/core/designsystem/asfaloth_theme.dart';
 import 'package:asfaloth/core/posts/post_api.dart';
+import 'package:asfaloth/core/posts/post_photo_image.dart';
 import 'package:asfaloth/feature/capture/model/captured_photo.dart';
 import 'package:asfaloth/feature/capture/presentation/capture_page.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -379,6 +381,82 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('我的三餐'), findsOneWidget);
     expect(find.byKey(const Key('my-meals-page')), findsOneWidget);
+  });
+
+  testWidgets('refreshes each home thumbnail when post identity changes', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final refreshedPosts = Completer<http.Response>();
+    var requestCount = 0;
+    final postApi = PostApi(
+      client: MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == '/api/v1/posts') {
+          requestCount += 1;
+          if (requestCount == 1) {
+            return _json({
+              'items': [
+                _recentPostJson('post-b', 1797577200),
+                _recentPostJson('post-c', 1797573600),
+              ],
+              'nextCursor': null,
+            }, 200);
+          }
+          return refreshedPosts.future;
+        }
+        return _json({'error': 'Not found', 'code': 'not-found'}, 404);
+      }),
+      baseUrl: () => 'http://test.local',
+    );
+
+    await postApi.listPosts(token: 'token-123', limit: 2, mine: true);
+    await tester.pumpWidget(
+      _wrapCapture(
+        source: FakeCaptureMediaSource(),
+        postApi: postApi,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<PostPhotoImage>(
+            find.byKey(const ValueKey<String>('post-b-photo-0')),
+          )
+          .photo
+          .id,
+      'post-b-photo-0',
+    );
+
+    refreshedPosts.complete(
+      _json({
+        'items': [
+          _recentPostJson('post-a', 1797580000),
+          _recentPostJson('post-b', 1797577200),
+        ],
+        'nextCursor': null,
+      }, 200),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<PostPhotoImage>(
+            find.byKey(const ValueKey<String>('post-a-photo-0')),
+          )
+          .photo
+          .id,
+      'post-a-photo-0',
+    );
+    expect(
+      tester
+          .widget<PostPhotoImage>(
+            find.byKey(const ValueKey<String>('post-b-photo-0')),
+          )
+          .photo
+          .id,
+      'post-b-photo-0',
+    );
   });
 
   testWidgets('unauthenticated capture prompts login', (tester) async {
