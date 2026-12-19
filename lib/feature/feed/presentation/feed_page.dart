@@ -204,12 +204,14 @@ class _FeedPageState extends State<FeedPage> {
       _loading = cached == null;
       _loadingMore = false;
       _error = null;
-      _posts
-        ..clear()
-        ..addAll(cached?.items ?? const <Post>[]);
-      _likeOverrides.clear();
-      _nextCursor = cached?.nextCursor;
-      _hasMore = cached?.nextCursor != null;
+      if (cached != null) {
+        _posts
+          ..clear()
+          ..addAll(cached.items);
+        _likeOverrides.clear();
+        _nextCursor = cached.nextCursor;
+        _hasMore = cached.nextCursor != null;
+      }
     });
     if (cached == null && cacheScope != null) {
       cached = await _postApi.restoreCachedPosts(
@@ -266,9 +268,6 @@ class _FeedPageState extends State<FeedPage> {
         _loading = false;
       });
       await precachePostImages(context, page.items, token);
-      if (_verticalController.hasClients) {
-        _verticalController.jumpToPage(0);
-      }
     } on ApiException catch (error) {
       if (!mounted || generation != _loadGeneration) {
         return;
