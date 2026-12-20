@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:camera/camera.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/widgets.dart';
 
 import '../model/captured_photo.dart';
@@ -147,8 +148,68 @@ class NativeCaptureMediaSource extends CaptureMediaSource
     );
   }
 
+  bool _recording = false;
+
   @override
-  Future<List<CapturedPhoto>> pickPhotos() async => const <CapturedPhoto>[];
+  bool get supportsVideo => true;
+
+  @override
+  Future<void> startVideoRecording() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) {
+      throw StateError('相机尚未就绪');
+    }
+    if (_recording) {
+      return;
+    }
+    await controller.startVideoRecording();
+    _recording = true;
+  }
+
+  @override
+  Future<CapturedVideo?> stopVideoRecording() async {
+    final controller = _controller;
+    if (controller == null || !_recording) {
+      return null;
+    }
+    _recording = false;
+    final file = await controller.stopVideoRecording();
+    final bytes = await file.readAsBytes();
+    return CapturedVideo(
+      id: newCapturedPhotoId(),
+      bytes: bytes,
+      duration: Duration.zero,
+      name: file.name,
+    );
+  }
+
+  @override
+  Future<List<CapturedPhoto>> pickPhotos() async {
+    final picked = await ImagePicker().pickMultiImage(imageQuality: 90);
+    if (picked.isEmpty) {
+      return const <CapturedPhoto>[];
+    }
+    final photos = <CapturedPhoto>[];
+    for (final file in picked) {
+      final bytes = await file.readAsBytes();
+      if (bytes.length > maxPhotoBytes) {
+        throw const FormatException('单张照片请不要超过 10MB');
+      }
+      final contentType = photoContentTypeFromName(file.name);
+      if (contentType == null) {
+        throw const FormatException('目前只支持 JPEG / PNG / WebP 格式');
+      }
+      photos.add(
+        CapturedPhoto(
+          id: newCapturedPhotoId(),
+          bytes: bytes,
+          contentType: contentType,
+          name: file.name,
+        ),
+      );
+    }
+    return photos;
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {

@@ -59,7 +59,7 @@ class _AsfalothAppState extends State<AsfalothApp> {
     return AuthScope(
       controller: _auth,
       child: MaterialApp(
-        title: '吃法',
+        title: '一口',
         debugShowCheckedModeBanner: false,
         theme: AsfalothTheme.dark(),
         home: HomeShell(

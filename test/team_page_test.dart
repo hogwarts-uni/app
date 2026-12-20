@@ -110,7 +110,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('team-page')), findsOneWidget);
-    expect(find.text('饮食男女'), findsOneWidget);
+    expect(find.text('健康小组'), findsOneWidget);
     expect(find.text('早餐小队'), findsOneWidget);
     expect(find.text('朋友团队'), findsOneWidget);
     expect(find.byKey(const Key('team-item-team-1')), findsOneWidget);

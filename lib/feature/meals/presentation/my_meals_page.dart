@@ -8,10 +8,9 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/posts/post_api.dart';
 import '../../../core/posts/post_models.dart';
 import '../model/meal_group.dart';
-import 'meal_carousel.dart';
+import 'day_calendar_panel.dart';
+import 'meal_day_widgets.dart';
 import 'meal_detail_sheet.dart';
-
-enum _DateFilterAction { day, range, clear }
 
 class MyMealsPage extends StatefulWidget {
   const MyMealsPage({
@@ -19,15 +18,17 @@ class MyMealsPage extends StatefulWidget {
     this.postApi,
     this.now,
     this.autoPlayCarousels = true,
+    this.targetKcal = 2000,
   });
 
   final PostApi? postApi;
+  final int targetKcal;
   final DateTime Function()? now;
   final bool autoPlayCarousels;
 
-  static Route<void> route({PostApi? postApi}) {
+  static Route<void> route({PostApi? postApi, int targetKcal = 2000}) {
     return MaterialPageRoute<void>(
-      builder: (_) => MyMealsPage(postApi: postApi),
+      builder: (_) => MyMealsPage(postApi: postApi, targetKcal: targetKcal),
     );
   }
 
@@ -85,11 +86,6 @@ class _MyMealsPageState extends State<MyMealsPage> {
       _postApi?.close();
     }
     super.dispose();
-  }
-
-  DateTime _today() {
-    final now = (widget.now ?? DateTime.now)();
-    return localDateOnly(now);
   }
 
   void _onScroll() {
@@ -252,120 +248,25 @@ class _MyMealsPageState extends State<MyMealsPage> {
     unawaited(_reload());
   }
 
-  Future<void> _openDatePicker() async {
-    final action = await showModalBottomSheet<_DateFilterAction>(
-      context: context,
-      backgroundColor: AsfalothColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AsfalothColors.border,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  '选择日期',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  '可以只查看某一天，或筛选一段日期范围。',
-                  style: TextStyle(
-                    color: AsfalothColors.textSecondary,
-                    fontSize: 11.5,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _DateFilterOption(
-                  key: const Key('meals-filter-day'),
-                  icon: Icons.today_outlined,
-                  title: '选择某一天',
-                  subtitle: '只看这一天的餐食',
-                  onTap: () =>
-                      Navigator.of(sheetContext).pop(_DateFilterAction.day),
-                ),
-                _DateFilterOption(
-                  key: const Key('meals-filter-range'),
-                  icon: Icons.date_range_outlined,
-                  title: '选择日期范围',
-                  subtitle: '按开始和结束日期筛选',
-                  onTap: () =>
-                      Navigator.of(sheetContext).pop(_DateFilterAction.range),
-                ),
-                if (_dateFilter != null)
-                  _DateFilterOption(
-                    key: const Key('meals-filter-clear'),
-                    icon: Icons.filter_alt_off_outlined,
-                    title: '清除日期筛选',
-                    subtitle: '重新展示全部餐食',
-                    onTap: () =>
-                        Navigator.of(sheetContext).pop(_DateFilterAction.clear),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
+  Future<void> _openCalendar() async {
+    final caloriesByDay = <DateTime, int>{
+      for (final entry in groupPostsByDayMap(_posts).entries)
+        entry.key: entry.value.totalCalories,
+    };
+    final picked = await showDayCalendarSheet(
+      context,
+      caloriesByDay: caloriesByDay,
+      targetKcal: widget.targetKcal,
+      selectedDay: _dateFilter?.start,
     );
-    if (!mounted || action == null) {
+    if (!mounted || picked == null) {
       return;
     }
-
-    switch (action) {
-      case _DateFilterAction.clear:
-        _applyFilter(null);
-        break;
-      case _DateFilterAction.day:
-        final today = _today();
-        final picked = await showDatePicker(
-          context: context,
-          initialDate: _dateFilter?.start.isAfter(today) == true
-              ? today
-              : (_dateFilter?.start ?? today),
-          firstDate: DateTime(2020, 1, 1),
-          lastDate: today,
-          helpText: '选择某一天',
-        );
-        if (picked != null && mounted) {
-          final day = localDateOnly(picked);
-          _applyFilter(DateTimeRange(start: day, end: day));
-        }
-        break;
-      case _DateFilterAction.range:
-        final today = _today();
-        final range = await showDateRangePicker(
-          context: context,
-          firstDate: DateTime(2020, 1, 1),
-          lastDate: today,
-          initialDateRange: _dateFilter,
-          helpText: '选择日期范围',
-          saveText: '确定',
-        );
-        if (range != null && mounted) {
-          _applyFilter(
-            DateTimeRange(
-              start: localDateOnly(range.start),
-              end: localDateOnly(range.end),
-            ),
-          );
-        }
-        break;
+    if (identical(picked, kAllDatesMarker)) {
+      _applyFilter(null);
+      return;
     }
+    _applyFilter(DateTimeRange(start: picked, end: picked));
   }
 
   String _formatFilterRange(DateTimeRange range) {
@@ -386,45 +287,22 @@ class _MyMealsPageState extends State<MyMealsPage> {
 
   List<Widget> _buildListChildren() {
     final groups = groupPostsByDay(_posts);
-    final now = (widget.now ?? DateTime.now)();
     return <Widget>[
       for (final group in groups) ...<Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
-          child: Row(
-            children: <Widget>[
-              Text(
-                formatMealDayLabel(group.date, now: now),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                '${group.totalCalories} 千卡',
-                style: const TextStyle(
-                  color: AsfalothColors.accentSoft,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+        DayHeader(
+          date: group.date,
+          calories: group.totalCalories,
+          targetKcal: widget.targetKcal,
+        ),
+        MealPhotoGrid(
+          posts: group.posts,
+          token: _token,
+          targetKcal: widget.targetKcal,
+          onTapPost: (post) => unawaited(
+            showMealDetailSheet(context, post: post, token: _token),
           ),
         ),
-        for (final post in group.posts)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: MealCarousel(
-              key: ValueKey<String>('meal-carousel-${post.id}'),
-              post: post,
-              token: _token,
-              autoPlay: widget.autoPlayCarousels,
-              onTap: () => unawaited(
-                showMealDetailSheet(context, post: post, token: _token),
-              ),
-            ),
-          ),
+        const SizedBox(height: 10),
       ],
       if (_loadingMore)
         const Padding(
@@ -566,7 +444,7 @@ class _MyMealsPageState extends State<MyMealsPage> {
                   IconButton(
                     key: const Key('meals-date-filter'),
                     tooltip: '按日期筛选',
-                    onPressed: () => unawaited(_openDatePicker()),
+                    onPressed: () => unawaited(_openCalendar()),
                     icon: const Icon(Icons.calendar_month_outlined),
                     color: AsfalothColors.textPrimary,
                   ),
@@ -623,72 +501,6 @@ class _MyMealsPageState extends State<MyMealsPage> {
               ),
             Expanded(child: _buildBody()),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DateFilterOption extends StatelessWidget {
-  const _DateFilterOption({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Material(
-        color: AsfalothColors.surfaceHigh,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              children: <Widget>[
-                Icon(icon, size: 20, color: AsfalothColors.accentSoft),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                          color: AsfalothColors.textSecondary,
-                          fontSize: 10.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: AsfalothColors.textSecondary,
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

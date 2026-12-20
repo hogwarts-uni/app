@@ -1,11 +1,11 @@
 {
-    "name": "吃法",
-    "short_name": "吃法",
+    "name": "一口",
+    "short_name": "一口",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0C0C0F",
     "theme_color": "#0C0C0F",
-    "description": "Asfaloth (吃法) — 拍下食物，看懂营养。",
+    "description": "一口 — 拍下这一餐，看懂营养。",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

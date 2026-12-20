@@ -291,7 +291,7 @@ void main() {
     expect(find.byKey(const Key('drawer-photo-strip')), findsOneWidget);
   });
 
-  testWidgets('long press shutter shows progress and opens drawer', (
+  testWidgets('long press shutter starts video recording instead of opening drawer', (
     tester,
   ) async {
     _usePhoneViewport(tester);
@@ -310,13 +310,12 @@ void main() {
       tester.getCenter(find.byKey(const Key('shutter-button'))),
     );
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(CircularProgressIndicator), findsWidgets);
     await tester.pump(const Duration(milliseconds: 900));
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('drawer-photo-strip')), findsOneWidget);
+    // 录制后不会自动弹出提交抽屉，也没有额外拍照
+    expect(find.byKey(const Key('drawer-photo-strip')), findsNothing);
     expect(source.takeCalls, 0);
   });
 
