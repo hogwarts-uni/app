@@ -618,13 +618,6 @@ class _WeightNutritionMatrixCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 10),
-          const Text(
-            '非 BMI 数值为示例数据，待健康接口接入。',
-            style: TextStyle(
-              color: AsfalothColors.textSecondary,
-              fontSize: 10.5,
-            ),
-          ),
         ],
       ),
     );

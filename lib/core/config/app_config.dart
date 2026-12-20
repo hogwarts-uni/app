@@ -13,7 +13,7 @@ enum ApiEnvironment {
 
 /// Runtime configuration for the app.
 abstract final class AppConfig {
-  static const String appName = '吃法';
+  static const String appName = '一口';
 
   /// Defaults to production (remote). Developer mode may switch it at runtime.
   static final ValueNotifier<ApiEnvironment> environment =

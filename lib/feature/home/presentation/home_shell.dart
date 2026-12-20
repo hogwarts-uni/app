@@ -249,6 +249,8 @@ class _HomeShellState extends State<HomeShell> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
+        height: 58,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
         onDestinationSelected: (value) => setState(() {
           _index = value;
           _showFeed = false;
@@ -443,7 +445,7 @@ class _AsfalothHeader extends StatelessWidget {
                     Text('🍜', style: TextStyle(fontSize: 22, height: 1)),
                     SizedBox(width: 6),
                     Text(
-                      '吃法',
+                      '一口',
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,

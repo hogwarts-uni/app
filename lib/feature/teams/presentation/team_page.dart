@@ -422,7 +422,7 @@ class _TeamPageState extends State<TeamPage> {
                   ),
                   const Expanded(
                     child: Text(
-                      '饮食男女',
+                      '健康小组',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 17,
@@ -913,14 +913,6 @@ class _CreateTeamSheetState extends State<_CreateTeamSheet> {
               const Text(
                 '创建团队',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                '团队名称需要唯一，创建后你就是创始人。',
-                style: TextStyle(
-                  color: AsfalothColors.textSecondary,
-                  fontSize: 11.5,
-                ),
               ),
               const SizedBox(height: 14),
               TextField(

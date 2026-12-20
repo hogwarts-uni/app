@@ -601,6 +601,38 @@ class _CapturePageState extends State<CapturePage>
                             alignment: Alignment.centerLeft,
                             child: Padding(
                               padding: const EdgeInsets.only(left: 24),
+                              child: _GalleryButton(
+                                enabled: !busy,
+                                onTap: busy ? null : _pickPhotos,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            _ShutterButton(
+                              busy: busy,
+                              progress: _longPressController,
+                              onTapDown: _onShutterTapDown,
+                              onTapUp: _onShutterTapUp,
+                              onTapCancel: _onShutterTapCancel,
+                            ),
+                            if (hasPhotos)
+                              Positioned(
+                                top: -4,
+                                right: -10,
+                                child: _DoneButton(
+                                  onPressed: busy ? null : _openPostDrawer,
+                                ),
+                              ),
+                          ],
+                        ),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 24),
                               child: _PhotoStack(
                                 photos: recentPhotos,
                                 token: _auth?.token,
@@ -609,48 +641,15 @@ class _CapturePageState extends State<CapturePage>
                             ),
                           ),
                         ),
-                        _ShutterButton(
-                          busy: busy,
-                          progress: _longPressController,
-                          onTapDown: _onShutterTapDown,
-                          onTapUp: _onShutterTapUp,
-                          onTapCancel: _onShutterTapCancel,
-                        ),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 14),
-                              child: hasPhotos
-                                  ? _DoneButton(
-                                      onPressed: busy ? null : _openPostDrawer,
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
                   const Padding(
-                    padding: EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.keyboard_arrow_up,
-                          size: 16,
-                          color: AsfalothColors.textSecondary,
-                        ),
-                        SizedBox(width: 2),
-                        Text(
-                          '上滑查看团队照片流',
-                          style: TextStyle(
-                            color: AsfalothColors.textSecondary,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
+                    padding: EdgeInsets.only(bottom: 10, top: 2),
+                    child: Icon(
+                      Icons.keyboard_arrow_up_rounded,
+                      size: 20,
+                      color: Color(0x66FFFFFF),
                     ),
                   ),
                 ],
@@ -1208,7 +1207,7 @@ class _ViewfinderFramePainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class MealSelector extends StatefulWidget {
+class MealSelector extends StatelessWidget {
   const MealSelector({
     super.key,
     this.initialMeal = MealSlot.lunch,
@@ -1221,111 +1220,76 @@ class MealSelector extends StatefulWidget {
   final ValueChanged<MealSlot>? onChanged;
 
   @override
-  State<MealSelector> createState() => _MealSelectorState();
-}
-
-class _MealSelectorState extends State<MealSelector> {
-  late final PageController _controller;
-  late int _index;
-
-  @override
-  void initState() {
-    super.initState();
-    _index = (widget.selectedMeal ?? widget.initialMeal).index;
-    _controller = PageController(
-      viewportFraction: 0.34,
-      initialPage: _index,
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant MealSelector oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final selected = widget.selectedMeal;
-    if (selected != null && selected.index != _index) {
-      _index = selected.index;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _controller.hasClients) {
-          _controller.animateToPage(
-            _index,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-          );
-        }
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _select(int index) {
-    if (index == _index) {
-      return;
-    }
-    setState(() => _index = index);
-    widget.onChanged?.call(MealSlot.values[index]);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 42,
-      child: PageView.builder(
-        controller: _controller,
-        itemCount: MealSlot.values.length,
-        onPageChanged: _select,
-        itemBuilder: (context, index) {
-          final meal = MealSlot.values[index];
-          final selected = index == _index;
-          return Center(
-            child: Semantics(
-              selected: selected,
-              button: true,
-              label: meal.label,
-              child: GestureDetector(
-                onTap: () {
-                  _controller.animateToPage(
-                    index,
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                  );
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? AsfalothColors.accent.withValues(alpha: 0.14)
-                        : const Color(0x00000000),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: selected
-                          ? AsfalothColors.accent.withValues(alpha: 0.45)
-                          : const Color(0x00000000),
-                    ),
-                  ),
-                  child: Text(
-                    meal.label,
-                    style: TextStyle(
-                      color: selected
-                          ? AsfalothColors.accentSoft
-                          : AsfalothColors.textSecondary,
-                      fontSize: selected ? 14 : 13,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
+    final current = selectedMeal ?? initialMeal;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(
+        children: [
+          for (final meal in MealSlot.values)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: _MealChip(
+                  label: meal.label,
+                  selected: meal == current,
+                  onTap: () => onChanged?.call(meal),
                 ),
               ),
             ),
-          );
-        },
+        ],
+      ),
+    );
+  }
+}
+
+class _MealChip extends StatelessWidget {
+  const _MealChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected
+                ? AsfalothColors.accent.withValues(alpha: 0.14)
+                : const Color(0x00000000),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? AsfalothColors.accent.withValues(alpha: 0.45)
+                  : AsfalothColors.border,
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: selected
+                  ? AsfalothColors.accentSoft
+                  : AsfalothColors.textSecondary,
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1567,23 +1531,58 @@ class _DoneButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: '确认照片',
-      child: Tooltip(
-        message: '确认照片',
-        child: Material(
-          color: AsfalothColors.success,
-          shape: const CircleBorder(),
-          child: InkWell(
-            key: const Key('confirm-photos-button'),
-            customBorder: const CircleBorder(),
-            onTap: onPressed,
-            child: const SizedBox(
-              width: 46,
-              height: 46,
-              child: Icon(
-                Icons.check,
-                size: 26,
-                color: AsfalothColors.background,
+      child: GestureDetector(
+        key: const Key('confirm-photos-button'),
+        onTap: onPressed,
+        child: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: AsfalothColors.success,
+            shape: BoxShape.circle,
+            border: Border.all(color: AsfalothColors.background, width: 2.5),
+          ),
+          child: const Icon(
+            Icons.check_rounded,
+            size: 17,
+            color: AsfalothColors.background,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GalleryButton extends StatelessWidget {
+  const _GalleryButton({required this.enabled, required this.onTap});
+
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '从相册选择',
+      child: GestureDetector(
+        key: const Key('gallery-button'),
+        onTap: onTap,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.4,
+          child: Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AsfalothColors.surfaceHigh.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AsfalothColors.border.withValues(alpha: 0.8),
               ),
+            ),
+            child: const Icon(
+              Icons.photo_library_outlined,
+              size: 22,
+              color: AsfalothColors.textSecondary,
             ),
           ),
         ),

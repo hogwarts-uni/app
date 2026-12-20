@@ -58,7 +58,7 @@ void main() {
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
-    expect(find.text('吃法'), findsOneWidget);
+    expect(find.text('一口'), findsOneWidget);
     expect(find.text('🍜'), findsOneWidget);
     expect(find.byKey(const Key('team-button')), findsOneWidget);
     expect(find.byKey(const Key('login-entry-button')), findsOneWidget);
@@ -216,7 +216,7 @@ void main() {
     expect(changes.last, MealSlot.lunch);
   });
 
-  testWidgets('tap 吃法 5 times enters developer mode and switches API base URL', (
+  testWidgets('tap 一口 5 times enters developer mode and switches API base URL', (
     tester,
   ) async {
     _usePhoneViewport(tester);

@@ -160,17 +160,6 @@ class _MealDetailSheetState extends State<MealDetailSheet> {
                             },
                           ),
                         ),
-                      if (photos.length > 1)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 8),
-                          child: Text(
-                            '左右滑动照片查看对应营养',
-                            style: TextStyle(
-                              color: AsfalothColors.textSecondary,
-                              fontSize: 10.5,
-                            ),
-                          ),
-                        ),
                       const SizedBox(height: 14),
                       if (currentPhoto != null)
                         _NutritionPanel(
@@ -179,15 +168,6 @@ class _MealDetailSheetState extends State<MealDetailSheet> {
                         ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  key: const Key('close-meal-sheet'),
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('关闭'),
                 ),
               ),
             ],
@@ -217,14 +197,6 @@ class _NutritionPanel extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-              ),
-            ),
-            const Spacer(),
-            const Text(
-              '占每日目标 · 示例数据',
-              style: TextStyle(
-                color: AsfalothColors.textSecondary,
-                fontSize: 10.5,
               ),
             ),
           ],

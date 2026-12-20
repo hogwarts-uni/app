@@ -1,5 +1,5 @@
 name: asfaloth
-description: "Asfaloth (吃法) Flutter client."
+description: "一口 (Yikou) Flutter client."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -17,6 +17,7 @@ dependencies:
   shared_preferences: ^2.5.6
   web: 1.1.2
   camera: 0.12.2
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:
