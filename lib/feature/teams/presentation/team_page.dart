@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/auth/auth_scope.dart';
@@ -238,7 +239,7 @@ class _TeamPageState extends State<TeamPage> {
       _showSnack('请先登录后查看团队');
       return;
     }
-    await showModalBottomSheet<void>(
+    final action = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AsfalothColors.surface,
@@ -259,6 +260,17 @@ class _TeamPageState extends State<TeamPage> {
             : null,
         onUnauthorized: () => _auth?.clearSession(),
       ),
+    );
+    if (!mounted || action == null) {
+      return;
+    }
+    setState(() {
+      _teams = _teams.where((item) => item.id != team.id).toList();
+    });
+    _showSnack(
+      action == 'dissolve'
+          ? '已解散「${team.name}」，服务端删除接口上线后会同步'
+          : '已退出「${team.name}」，服务端接口上线后会同步',
     );
   }
 
@@ -572,14 +584,36 @@ class _TeamItemCard extends StatelessWidget {
             child: Row(
               children: <Widget>[
                 Expanded(
-                  child: Text(
-                    team.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              team.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          _TeamRoleBadge(isFounder: team.isFounder),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${team.members.length} 位成员',
+                        style: const TextStyle(
+                          color: AsfalothColors.textSecondary,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -587,6 +621,33 @@ class _TeamItemCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TeamRoleBadge extends StatelessWidget {
+  const _TeamRoleBadge({required this.isFounder});
+
+  final bool isFounder;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isFounder ? AsfalothColors.accentSoft : AsfalothColors.textSecondary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        isFounder ? '我创建的' : '我加入的',
+        style: TextStyle(
+          color: color,
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -980,6 +1041,64 @@ class _TeamDetailSheetState extends State<_TeamDetailSheet> {
     _team = widget.team;
   }
 
+  Future<void> _shareInvite() async {
+    final text =
+        '我在「一口」的健康小组「${_team.name}」，邀请码 ${_team.inviteCode}，'
+        '来一起记录每天吃了什么。';
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: text, subject: '加入健康小组「${_team.name}」'),
+      );
+    } on Object {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('邀请内容已复制，去微信粘贴发给朋友')),
+        );
+    }
+  }
+
+  Future<void> _confirmLeaveOrDissolve({required bool isFounder}) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AsfalothColors.surface,
+        title: Text(isFounder ? '解散这个小组？' : '退出这个小组？'),
+        content: Text(
+          isFounder
+              ? '解散后小组成员都会离开，历史记录会保留在你的「我的三餐」里。'
+              : '退出后你就看不到这个小组的照片流了，随时可以用邀请码再加回来。',
+          style: const TextStyle(
+            color: AsfalothColors.textSecondary,
+            fontSize: 12.5,
+            height: 1.6,
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('再想想'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              isFounder ? '确认解散' : '确认退出',
+              style: const TextStyle(color: AsfalothColors.danger),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    Navigator.of(context).pop(isFounder ? 'dissolve' : 'leave');
+  }
+
   Future<void> _copyInviteCode() async {
     await Clipboard.setData(ClipboardData(text: _team.inviteCode));
     if (!mounted) {
@@ -1138,6 +1257,13 @@ class _TeamDetailSheetState extends State<_TeamDetailSheet> {
                           icon: const Icon(Icons.copy_rounded, size: 16),
                           label: const Text('复制'),
                         ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          key: const Key('share-invite-code-button'),
+                          onPressed: () => unawaited(_shareInvite()),
+                          icon: const Icon(Icons.ios_share_rounded, size: 16),
+                          label: const Text('转发'),
+                        ),
                       ],
                     ),
                     if (_team.isFounder) ...<Widget>[
@@ -1189,7 +1315,30 @@ class _TeamDetailSheetState extends State<_TeamDetailSheet> {
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: OutlinedButton.icon(
+                  key: const Key('leave-team-button'),
+                  onPressed: () => unawaited(
+                    _confirmLeaveOrDissolve(isFounder: _team.isFounder),
+                  ),
+                  icon: Icon(
+                    _team.isFounder
+                        ? Icons.delete_outline_rounded
+                        : Icons.logout_rounded,
+                    size: 17,
+                  ),
+                  label: Text(_team.isFounder ? '解散这个小组' : '退出这个小组'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AsfalothColors.danger,
+                    side: BorderSide(
+                      color: AsfalothColors.danger.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
                   key: const Key('close-team-sheet'),
                   onPressed: () => Navigator.of(context).pop(),
                   child: const Text('关闭'),

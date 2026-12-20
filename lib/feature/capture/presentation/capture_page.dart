@@ -59,6 +59,10 @@ class _CapturePageState extends State<CapturePage>
   bool _picking = false;
   bool _publishing = false;
   bool _longPressTriggered = false;
+  bool _recording = false;
+  DateTime? _recordingStartedAt;
+  Timer? _recordTicker;
+  CapturedVideo? _lastClip;
   AuthController? _auth;
   String? _loadedRecentToken;
   List<Post> _recentPosts = const <Post>[];
@@ -89,9 +93,7 @@ class _CapturePageState extends State<CapturePage>
         if (status == AnimationStatus.completed) {
           _longPressTriggered = true;
           _longPressController.value = 0;
-          if (mounted) {
-            unawaited(_openPostDrawer());
-          }
+          unawaited(_startVideoRecording());
         }
       });
   }
@@ -167,6 +169,7 @@ class _CapturePageState extends State<CapturePage>
   @override
   void dispose() {
     _auth?.removeListener(_handleAuthChanged);
+    _recordTicker?.cancel();
     _longPressController.dispose();
     _mediaSource.removeListener(_handleMediaSourceChanged);
     if (_ownsMediaSource) {
@@ -230,7 +233,9 @@ class _CapturePageState extends State<CapturePage>
     if (!_ensureLoggedIn(message: '请先登录后查看我的三餐')) {
       return;
     }
-    Navigator.of(context).push(MyMealsPage.route(postApi: _postApi));
+    Navigator.of(context).push(
+      MyMealsPage.route(postApi: _postApi, targetKcal: widget.targetKcal),
+    );
   }
 
   Future<void> _pickPhotos() async {
@@ -345,6 +350,10 @@ class _CapturePageState extends State<CapturePage>
   }
 
   void _onShutterTapUp(TapUpDetails details) {
+    if (_recording) {
+      unawaited(_stopVideoRecording());
+      return;
+    }
     if (_longPressTriggered) {
       _longPressTriggered = false;
       _longPressController.stop();
@@ -364,6 +373,89 @@ class _CapturePageState extends State<CapturePage>
     _longPressController.stop();
     _longPressController.value = 0;
     _longPressTriggered = false;
+    if (_recording) {
+      unawaited(_stopVideoRecording());
+    }
+  }
+
+  Future<void> _startVideoRecording() async {
+    if (_recording || _capturing || _picking || _publishing) {
+      return;
+    }
+    if (!_mediaSource.supportsVideo) {
+      _showMessage('浏览器预览不支持录制，装到手机上才能用');
+      return;
+    }
+    if (!_ensureLoggedIn()) {
+      return;
+    }
+    try {
+      await _mediaSource.startVideoRecording();
+    } on Object {
+      if (mounted) {
+        _showMessage('无法开始录制，请重试');
+      }
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _recording = true;
+      _recordingStartedAt = DateTime.now();
+    });
+    _recordTicker?.cancel();
+    _recordTicker = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      if (!mounted) {
+        return;
+      }
+      final started = _recordingStartedAt;
+      if (started != null &&
+          DateTime.now().difference(started) >= const Duration(seconds: 15)) {
+        unawaited(_stopVideoRecording());
+        return;
+      }
+      setState(() {});
+    });
+  }
+
+  Duration get _recordingElapsed {
+    final started = _recordingStartedAt;
+    if (started == null) {
+      return Duration.zero;
+    }
+    return DateTime.now().difference(started);
+  }
+
+  Future<void> _stopVideoRecording() async {
+    if (!_recording) {
+      return;
+    }
+    final elapsed = _recordingElapsed;
+    _recordTicker?.cancel();
+    _recordTicker = null;
+    setState(() => _recording = false);
+    try {
+      final clip = await _mediaSource.stopVideoRecording();
+      if (!mounted) {
+        return;
+      }
+      if (clip != null) {
+        setState(() {
+          _lastClip = CapturedVideo(
+            id: clip.id,
+            bytes: clip.bytes,
+            duration: elapsed,
+            name: clip.name,
+          );
+        });
+        _showMessage('已录制 ${elapsed.inSeconds} 秒，视频暂存本机');
+      }
+    } on Object {
+      if (mounted) {
+        _showMessage('录制失败，请重试');
+      }
+    }
   }
 
   Future<void> _openPostDrawer() async {
@@ -582,6 +674,14 @@ class _CapturePageState extends State<CapturePage>
                     ),
                   ),
                   const SizedBox(height: 8),
+                  if (_recording)
+                    _RecordPill(elapsed: _recordingElapsed),
+                  if (!_recording && _lastClip != null)
+                    _ClipChip(
+                      clip: _lastClip!,
+                      onDelete: () => setState(() => _lastClip = null),
+                    ),
+                  const SizedBox(height: 6),
                   MealSelector(
                     initialMeal: MealSlot.lunch,
                     selectedMeal: _meal,
@@ -613,6 +713,7 @@ class _CapturePageState extends State<CapturePage>
                           children: [
                             _ShutterButton(
                               busy: busy,
+                              recording: _recording,
                               progress: _longPressController,
                               onTapDown: _onShutterTapDown,
                               onTapUp: _onShutterTapUp,
@@ -725,15 +826,20 @@ class _ViewfinderArea extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               content,
-              if (preview == null)
+              if (preview != null)
                 const Positioned.fill(
-                  child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: IgnorePointer(
-                      child: CustomPaint(painter: _ViewfinderFramePainter()),
-                    ),
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: _ViewfinderScrimPainter()),
                   ),
                 ),
+              const Positioned.fill(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: _ViewfinderFramePainter()),
+                  ),
+                ),
+              ),
               if (photos.isNotEmpty)
                 Positioned(
                   top: 12,
@@ -1176,6 +1282,133 @@ class EnergyBudgetBar extends StatelessWidget {
   }
 }
 
+class _RecordPill extends StatelessWidget {
+  const _RecordPill({required this.elapsed});
+
+  final Duration elapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    final seconds = elapsed.inSeconds;
+    final label =
+        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0x33FF3B30),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0x66FF3B30)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 7,
+            height: 7,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFF3B30),
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '录制中 $label',
+            style: const TextStyle(
+              color: Color(0xFFFFB4AE),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClipChip extends StatelessWidget {
+  const _ClipChip({required this.clip, required this.onDelete});
+
+  final CapturedVideo clip;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final seconds = clip.duration.inSeconds;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(left: 10, right: 4),
+      decoration: BoxDecoration(
+        color: AsfalothColors.surfaceHigh,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AsfalothColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Icon(
+            Icons.videocam_rounded,
+            size: 13,
+            color: AsfalothColors.textSecondary,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            '视频 ${seconds}s · 本机',
+            style: const TextStyle(
+              color: AsfalothColors.textSecondary,
+              fontSize: 10.5,
+            ),
+          ),
+          IconButton(
+            onPressed: onDelete,
+            iconSize: 13,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+            padding: EdgeInsets.zero,
+            icon: const Icon(
+              Icons.close_rounded,
+              color: AsfalothColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ViewfinderScrimPainter extends CustomPainter {
+  const _ViewfinderScrimPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const inset = 16.0;
+    final full = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & size,
+          const Radius.circular(24),
+        ),
+      );
+    final hole = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+            inset,
+            inset,
+            (size.width - inset * 2).clamp(0, double.infinity),
+            (size.height - inset * 2).clamp(0, double.infinity),
+          ),
+          const Radius.circular(20),
+        ),
+      );
+    final scrim = Path.combine(PathOperation.difference, full, hole);
+    canvas.drawPath(scrim, Paint()..color = const Color(0x99000000));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class _ViewfinderFramePainter extends CustomPainter {
   const _ViewfinderFramePainter();
 
@@ -1427,6 +1660,7 @@ class _DashedRoundedBorderPainter extends CustomPainter {
 class _ShutterButton extends StatelessWidget {
   const _ShutterButton({
     required this.busy,
+    required this.recording,
     required this.progress,
     required this.onTapDown,
     required this.onTapUp,
@@ -1434,6 +1668,7 @@ class _ShutterButton extends StatelessWidget {
   });
 
   final bool busy;
+  final bool recording;
   final AnimationController progress;
   final GestureTapDownCallback onTapDown;
   final GestureTapUpCallback onTapUp;
@@ -1499,10 +1734,16 @@ class _ShutterButton extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: Container(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        margin: EdgeInsets.all(recording ? 16 : 0),
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AsfalothColors.textPrimary,
+                          borderRadius: BorderRadius.circular(
+                            recording ? 10 : 999,
+                          ),
+                          color: recording
+                              ? const Color(0xFFFF3B30)
+                              : AsfalothColors.textPrimary,
                           border: Border.all(
                             color: AsfalothColors.background,
                             width: 3,

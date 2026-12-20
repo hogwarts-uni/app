@@ -42,3 +42,19 @@ class CapturedPhoto {
   final String contentType;
   final String? name;
 }
+
+
+/// 长按快门录下的小段视频。当前后端只有照片上传端点，视频仅保存在本机内存里。
+class CapturedVideo {
+  const CapturedVideo({
+    required this.id,
+    required this.bytes,
+    required this.duration,
+    this.name,
+  });
+
+  final String id;
+  final Uint8List bytes;
+  final Duration duration;
+  final String? name;
+}

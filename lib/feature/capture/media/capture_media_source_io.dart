@@ -148,6 +148,41 @@ class NativeCaptureMediaSource extends CaptureMediaSource
     );
   }
 
+  bool _recording = false;
+
+  @override
+  bool get supportsVideo => true;
+
+  @override
+  Future<void> startVideoRecording() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) {
+      throw StateError('相机尚未就绪');
+    }
+    if (_recording) {
+      return;
+    }
+    await controller.startVideoRecording();
+    _recording = true;
+  }
+
+  @override
+  Future<CapturedVideo?> stopVideoRecording() async {
+    final controller = _controller;
+    if (controller == null || !_recording) {
+      return null;
+    }
+    _recording = false;
+    final file = await controller.stopVideoRecording();
+    final bytes = await file.readAsBytes();
+    return CapturedVideo(
+      id: newCapturedPhotoId(),
+      bytes: bytes,
+      duration: Duration.zero,
+      name: file.name,
+    );
+  }
+
   @override
   Future<List<CapturedPhoto>> pickPhotos() async {
     final picked = await ImagePicker().pickMultiImage(imageQuality: 90);

@@ -104,7 +104,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('team-page')), findsOneWidget);
-    expect(find.text('饮食男女'), findsOneWidget);
+    expect(find.text('健康小组'), findsOneWidget);
     expect(find.text('登录后查看我的团队'), findsOneWidget);
     expect(find.byKey(const Key('team-invite-code-button')), findsOneWidget);
   });
@@ -211,7 +211,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(changes.last, MealSlot.breakfast);
 
-    await tester.drag(find.byType(PageView), const Offset(-120, 0));
+    await tester.tap(find.text('午餐'));
     await tester.pumpAndSettle();
     expect(changes.last, MealSlot.lunch);
   });
@@ -304,48 +304,32 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('profile-page')), findsOneWidget);
-    expect(find.text('我的'), findsOneWidget);
-    expect(find.text('林一'), findsOneWidget);
-    expect(find.text('28 岁 · 68.4 公斤'), findsOneWidget);
+    // 新版我的页：只保留版头 + 设置入口 + 体重管理卡片，不再展示姓名
+    expect(find.text('一口'), findsOneWidget);
     expect(find.text('体重管理'), findsOneWidget);
-    expect(find.text('目标 64.0 公斤 · 还差 4.4 公斤'), findsOneWidget);
-    expect(find.text('45%'), findsOneWidget);
-    expect(find.text('体重下降趋势'), findsOneWidget);
-    expect(find.byKey(const Key('weight-trend-chart')), findsOneWidget);
-    expect(find.byKey(const Key('record-weight-button')), findsOneWidget);
-    expect(find.byKey(const Key('logout-button')), findsOneWidget);
+    expect(find.byKey(const Key('profile-settings-entry')), findsOneWidget);
 
-    final profileScrollable = find.descendant(
-      of: find.byKey(const Key('profile-scroll')),
-      matching: find.byType(Scrollable),
-    );
-    await tester.scrollUntilVisible(
-      find.text('体重与营养矩阵'),
-      200,
-      scrollable: profileScrollable,
-    );
-    expect(find.text('体重与营养矩阵'), findsOneWidget);
-    expect(find.text('23.1'), findsOneWidget);
-    expect(find.text('正常范围'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('record-weight-button')),
-      -200,
-      scrollable: profileScrollable,
-    );
-    await tester.tap(find.byKey(const Key('record-weight-button')));
+    // 首次进入没有体重计划，展示引导
+    expect(find.byKey(const Key('weight-plan-start')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('weight-plan-start')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('weight-slider')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('save-weight-button')));
+    await tester.enterText(
+      find.byKey(const Key('weight-field-现在的体重')),
+      '68.4',
+    );
+    await tester.enterText(find.byKey(const Key('weight-field-想瘦到')), '64');
+    await tester.enterText(find.byKey(const Key('weight-field-给自己多久')), '8');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-weight-plan')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('profile-page')), findsOneWidget);
+    expect(find.byKey(const Key('weight-plan-edit')), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('logout-button')),
-      -200,
-      scrollable: profileScrollable,
-    );
-    await tester.tap(find.byKey(const Key('logout-button')));
+    // 设置页里才有退出登录与注销
+    await tester.tap(find.byKey(const Key('profile-settings-entry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('profile-settings-page')), findsOneWidget);
+    await tester.tap(find.text('退出登录'));
     await tester.pumpAndSettle();
 
     expect(auth.isAuthenticated, isFalse);

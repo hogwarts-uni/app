@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/auth/auth_scope.dart';
@@ -11,6 +13,7 @@ import '../../ai/presentation/ai_page.dart';
 import '../../auth/presentation/auth_page.dart';
 import '../../capture/presentation/capture_page.dart';
 import '../../feed/presentation/feed_page.dart';
+import '../../profile/model/weight_plan.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../teams/presentation/team_page.dart';
 
@@ -36,6 +39,29 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WeightPlanStore.instance.plan.addListener(_handlePlanChanged);
+    unawaited(WeightPlanStore.instance.load());
+  }
+
+  @override
+  void dispose() {
+    WeightPlanStore.instance.plan.removeListener(_handlePlanChanged);
+    super.dispose();
+  }
+
+  void _handlePlanChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  int get _effectiveTargetKcal =>
+      WeightPlanStore.instance.plan.value?.dailyTargetKcal ?? widget.targetKcal;
+
   int _brandTapCount = 0;
   DateTime? _lastBrandTap;
   bool _showFeed = false;
@@ -204,7 +230,7 @@ class _HomeShellState extends State<HomeShell> {
                     children: [
                       CapturePage(
                         consumedKcal: widget.consumedKcal,
-                        targetKcal: widget.targetKcal,
+                        targetKcal: _effectiveTargetKcal,
                         mediaSource: widget.captureMediaSource,
                         postApi: widget.postApi,
                         onOpenFeed: _openFeed,
@@ -236,7 +262,7 @@ class _HomeShellState extends State<HomeShell> {
                           postApi: widget.postApi,
                           teamApi: widget.teamApi,
                           onClose: _closeFeed,
-                          targetKcal: widget.targetKcal,
+                          targetKcal: _effectiveTargetKcal,
                         )
                       : const SizedBox.shrink(
                           key: ValueKey<String>('feed-closed'),

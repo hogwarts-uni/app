@@ -36,17 +36,9 @@ String _formatFeedTime(int epochSeconds) {
   final local = DateTime.fromMillisecondsSinceEpoch(
     epochSeconds * 1000,
   ).toLocal();
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(local.year, local.month, local.day);
-  final diff = DateTime.utc(today.year, today.month, today.day)
-      .difference(DateTime.utc(day.year, day.month, day.day))
-      .inDays;
-  final dateLabel = switch (diff) {
-    0 => '今天',
-    1 => '昨天',
-    _ => '${local.month} 月 ${local.day} 日',
-  };
+  final weekdays = <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  final dateLabel =
+      '${local.month} 月 ${local.day} 日 ${weekdays[local.weekday - 1]}';
   final hour = local.hour.toString().padLeft(2, '0');
   final minute = local.minute.toString().padLeft(2, '0');
   return '$dateLabel $hour:$minute';

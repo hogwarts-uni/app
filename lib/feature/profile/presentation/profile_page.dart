@@ -1,10 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/auth/auth_controller.dart';
 import '../../../core/auth/auth_scope.dart';
 import '../../../core/designsystem/asfaloth_theme.dart';
-import '../../../core/designsystem/user_avatar.dart';
-import '../model/health_profile.dart';
+import '../model/weight_plan.dart';
+import 'profile_settings_page.dart';
+import 'weight_setup_sheet.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -18,394 +21,472 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  HealthProfile _profile = mockHealthProfile;
+  AuthController? _auth;
 
-  Future<void> _openRecordWeight() async {
-    final nextWeight = await showModalBottomSheet<double>(
-      context: context,
-      backgroundColor: AsfalothColors.surface,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => _RecordWeightSheet(
-        initialWeight: _profile.currentWeightKg,
-        previousWeight: _profile.history.length > 1
-            ? _profile.history[_profile.history.length - 2]
-            : null,
-      ),
-    );
-    if (nextWeight != null && mounted) {
-      setState(() {
-        _profile = _profile.recordWeight(nextWeight);
-      });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('已记录 ${nextWeight.toStringAsFixed(1)} 公斤'),
-          ),
-        );
-    }
+  @override
+  void initState() {
+    super.initState();
+    unawaited(WeightPlanStore.instance.load());
   }
 
-  Future<void> _logout(AuthController auth) async {
-    final navigator = Navigator.of(context);
-    await auth.logout();
-    if (mounted) {
-      navigator.maybePop();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = AuthScope.of(context);
+    if (!identical(auth, _auth)) {
+      _auth?.removeListener(_handleAuthChanged);
+      _auth = auth..addListener(_handleAuthChanged);
     }
   }
 
   @override
+  void dispose() {
+    _auth?.removeListener(_handleAuthChanged);
+    super.dispose();
+  }
+
+  /// 退出登录后自动离开「我的」页，回到未登录的首页状态。
+  void _handleAuthChanged() {
+    if (_auth?.isAuthenticated ?? true) {
+      return;
+    }
+    final navigator = Navigator.of(context);
+    if (mounted && navigator.canPop()) {
+      navigator.pop();
+    }
+  }
+
+  Future<void> _editPlan(WeightPlan? current) async {
+    final next = await showWeightSetupSheet(context, initial: current);
+    if (next == null) {
+      return;
+    }
+    await WeightPlanStore.instance.save(next);
+    if (current == null) {
+      // 第一次设定目标，把起始体重作为趋势的起点。
+      await WeightPlanStore.instance.recordWeight(next.currentKg);
+    }
+  }
+
+  Future<void> _recordWeight(WeightPlan plan) async {
+    final controller = TextEditingController(
+      text: plan.currentKg.toStringAsFixed(1),
+    );
+    final value = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AsfalothColors.surface,
+        title: const Text('记录今天的体重'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(suffixText: '公斤'),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(
+              dialogContext,
+            ).pop(double.tryParse(controller.text.trim())),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (value == null || value <= 0) {
+      return;
+    }
+    await WeightPlanStore.instance.recordWeight(value);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final auth = AuthScope.of(context);
-    final email = auth.user?.email ?? 'preview@asfaloth.app';
     return Scaffold(
       key: const Key('profile-page'),
       backgroundColor: AsfalothColors.background,
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const Key('profile-back'),
-                    tooltip: '返回',
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back),
-                    color: AsfalothColors.textPrimary,
-                  ),
-                  const Expanded(
-                    child: Text(
-                      '我的',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                key: const Key('profile-scroll'),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                children: [
-                  _PersonalOverviewCard(
-                    profile: _profile,
-                    email: email,
-                    busy: auth.busy,
-                    onLogout: () => _logout(auth),
-                  ),
-                  const SizedBox(height: 14),
-                  _WeightStatusCard(
-                    profile: _profile,
-                    onRecordWeight: _openRecordWeight,
-                  ),
-                  const SizedBox(height: 14),
-                  _WeightTrendCard(profile: _profile),
-                  const SizedBox(height: 14),
-                  _WeightNutritionMatrixCard(profile: _profile),
-                ],
-              ),
-            ),
-          ],
+        child: ValueListenableBuilder<WeightPlan?>(
+          valueListenable: WeightPlanStore.instance.plan,
+          builder: (context, plan, _) {
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              children: <Widget>[
+                _Header(
+                  onSettings: () =>
+                      Navigator.of(context).push(ProfileSettingsPage.route()),
+                ),
+                const SizedBox(height: 18),
+                _WeightCard(
+                  plan: plan,
+                  onSetup: () => _editPlan(plan),
+                  onRecord: plan == null ? null : () => _recordWeight(plan),
+                ),
+                const SizedBox(height: 14),
+                _WeightTrendCard(plan: plan),
+                const SizedBox(height: 14),
+                _NutritionCard(plan: plan),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
 
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.child});
+class _Header extends StatelessWidget {
+  const _Header({required this.onSettings});
 
-  final Widget child;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
+    return Row(
+      children: <Widget>[
+        if (canPop) ...<Widget>[
+          IconButton(
+            key: const Key('profile-back-button'),
+            tooltip: '返回',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+            color: AsfalothColors.textPrimary,
+          ),
+          const SizedBox(width: 8),
+        ],
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[
+                AsfalothColors.accentSoft,
+                AsfalothColors.accent,
+              ],
+            ),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Icon(
+            Icons.restaurant_rounded,
+            size: 22,
+            color: AsfalothColors.onAccent,
+          ),
+        ),
+        const SizedBox(width: 12),
+        const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '一口',
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+            SizedBox(height: 2),
+            Text(
+              '把每天吃下的，好好记下来',
+              style: TextStyle(
+                color: AsfalothColors.textSecondary,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
+        IconButton(
+          key: const Key('profile-settings-entry'),
+          tooltip: '设置',
+          onPressed: onSettings,
+          icon: const Icon(Icons.settings_outlined),
+          color: AsfalothColors.textPrimary,
+        ),
+      ],
+    );
+  }
+}
+
+class _WeightCard extends StatelessWidget {
+  const _WeightCard({
+    required this.plan,
+    required this.onSetup,
+    required this.onRecord,
+  });
+
+  final WeightPlan? plan;
+  final VoidCallback onSetup;
+  final VoidCallback? onRecord;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = plan;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AsfalothColors.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AsfalothColors.border),
       ),
-      child: child,
-    );
-  }
-}
-
-String _formatWeight(double value) => value.toStringAsFixed(1);
-
-class _PersonalOverviewCard extends StatelessWidget {
-  const _PersonalOverviewCard({
-    required this.profile,
-    required this.email,
-    required this.busy,
-    required this.onLogout,
-  });
-
-  final HealthProfile profile;
-  final String email;
-  final bool busy;
-  final VoidCallback onLogout;
-
-  @override
-  Widget build(BuildContext context) {
-    return _ProfileCard(
-      child: Row(
-        children: [
-          UserAvatar(email: email, size: 54),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Text(
+                '体重管理',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+              const Spacer(),
+              TextButton(
+                key: const Key('weight-plan-edit'),
+                onPressed: onSetup,
+                child: Text(current == null ? '去设置' : '调整目标'),
+              ),
+            ],
+          ),
+          if (current == null) ...<Widget>[
+            const SizedBox(height: 4),
+            const Text(
+              '还没有设置目标',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              '告诉一口你现在多重、想瘦到多少、给自己多久，\n它会算出每天该吃多少千卡。',
+              style: TextStyle(
+                color: AsfalothColors.textSecondary,
+                fontSize: 11.5,
+                height: 1.6,
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('weight-plan-start'),
+                onPressed: onSetup,
+                child: const Text('设置体重目标'),
+              ),
+            ),
+          ] else ...<Widget>[
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
                 Text(
-                  profile.name,
+                  current.currentKg.toStringAsFixed(1),
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 32,
                     fontWeight: FontWeight.w800,
+                    height: 1,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '${profile.age} 岁 · ${_formatWeight(profile.currentWeightKg)} 公斤',
-                  style: const TextStyle(
-                    color: AsfalothColors.textSecondary,
-                    fontSize: 12,
+                const SizedBox(width: 4),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    '公斤',
+                    style: TextStyle(
+                      color: AsfalothColors.textSecondary,
+                      fontSize: 11.5,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  email,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AsfalothColors.textSecondary,
-                    fontSize: 11,
-                  ),
+                const Spacer(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Text(
+                      '目标 ${current.targetKg.toStringAsFixed(1)} 公斤',
+                      style: const TextStyle(
+                        color: AsfalothColors.textSecondary,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '还差 ${current.remainingKg.toStringAsFixed(1)} 公斤',
+                      style: const TextStyle(
+                        color: AsfalothColors.accentSoft,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            key: const Key('logout-button'),
-            onPressed: busy ? null : onLogout,
-            icon: const Icon(Icons.logout, size: 15),
-            label: Text(busy ? '注销中...' : '注销'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              foregroundColor: AsfalothColors.danger,
-              side: BorderSide(
-                color: AsfalothColors.danger.withValues(alpha: 0.4),
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-              textStyle: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: current.progress.toDouble(),
+                minHeight: 7,
+                backgroundColor: AsfalothColors.surfaceHigh,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AsfalothColors.accent,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WeightStatusCard extends StatelessWidget {
-  const _WeightStatusCard({
-    required this.profile,
-    required this.onRecordWeight,
-  });
-
-  final HealthProfile profile;
-  final VoidCallback onRecordWeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final targetMet = profile.remainingKg <= 0;
-    final remainingText = targetMet
-        ? '已达标'
-        : '还差 ${_formatWeight(profile.remainingKg)} 公斤';
-    final percent = (profile.progress * 100).round();
-    return _ProfileCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            '体重管理',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
+            const SizedBox(height: 14),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AsfalothColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: <Widget>[
                         Text(
-                          _formatWeight(profile.currentWeightKg),
+                          '${current.dailyTargetKcal}',
                           style: const TextStyle(
-                            fontSize: 30,
+                            color: AsfalothColors.accentSoft,
+                            fontSize: 17,
                             fontWeight: FontWeight.w800,
-                            height: 1,
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 2),
-                          child: Text(
-                            '公斤',
-                            style: TextStyle(
-                              color: AsfalothColors.textSecondary,
-                              fontSize: 12,
-                            ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          '每日目标 · 千卡',
+                          style: TextStyle(
+                            color: AsfalothColors.textSecondary,
+                            fontSize: 9.5,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '目标 ${_formatWeight(profile.targetWeightKg)} 公斤 · $remainingText',
-                      style: const TextStyle(
-                        color: AsfalothColors.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 78,
-                height: 78,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    SizedBox(
-                      width: 78,
-                      height: 78,
-                      child: CircularProgressIndicator(
-                        value: profile.progress,
-                        strokeWidth: 7,
-                        backgroundColor: AsfalothColors.border,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AsfalothColors.accent,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AsfalothColors.surfaceHigh,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: <Widget>[
+                        Text(
+                          '${(current.days / 7).round()} 周',
+                          style: const TextStyle(
+                            color: AsfalothColors.textPrimary,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          '目标周期',
+                          style: TextStyle(
+                            color: AsfalothColors.textSecondary,
+                            fontSize: 9.5,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      '$percent%',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '已减 ${_formatWeight(profile.lostKg)} 公斤',
-                  style: const TextStyle(
-                    color: AsfalothColors.textSecondary,
-                    fontSize: 12,
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                key: const Key('weight-plan-record'),
+                onPressed: onRecord,
+                child: const Text('记录今天体重'),
               ),
-              OutlinedButton.icon(
-                key: const Key('record-weight-button'),
-                onPressed: onRecordWeight,
-                icon: const Icon(Icons.edit_outlined, size: 15),
-                label: const Text('记录体重'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
+/// 体重趋势：把本地记录画成一条折线，带目标线。
 class _WeightTrendCard extends StatelessWidget {
-  const _WeightTrendCard({required this.profile});
+  const _WeightTrendCard({required this.plan});
 
-  final HealthProfile profile;
+  final WeightPlan? plan;
 
   @override
   Widget build(BuildContext context) {
-    final history = profile.history;
-    final change = history.length >= 2
-        ? history.first - profile.currentWeightKg
-        : 0.0;
-    final changeText = change > 0
-        ? '下降 ${_formatWeight(change)} 公斤'
-        : change < 0
-            ? '上升 ${_formatWeight(-change)} 公斤'
+    return ValueListenableBuilder<List<WeightEntry>>(
+      valueListenable: WeightPlanStore.instance.history,
+      builder: (context, entries, _) {
+        final target = plan?.targetKg;
+        final values = entries.map((entry) => entry.kg).toList();
+        final change = values.length >= 2
+            ? values.first - values.last
+            : 0.0;
+        final changeText = values.length < 2
+            ? '再记几次就有对比了'
+            : change > 0
+            ? '下降 ${change.toStringAsFixed(1)} 公斤'
+            : change < 0
+            ? '上升 ${(-change).toStringAsFixed(1)} 公斤'
             : '持平';
-    return _ProfileCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  '体重下降趋势',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                ),
+        return _ProfileCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const Expanded(
+                    child: Text(
+                      '体重下降趋势',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    values.isEmpty ? '还没有记录' : '近 ${values.length} 次 · $changeText',
+                    style: const TextStyle(
+                      color: AsfalothColors.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                '近 ${history.length} 次 · $changeText',
-                style: const TextStyle(
-                  color: AsfalothColors.textSecondary,
-                  fontSize: 11,
-                ),
+              const SizedBox(height: 12),
+              SizedBox(
+                key: const Key('weight-trend-chart'),
+                width: double.infinity,
+                height: 150,
+                child: values.isEmpty
+                    ? const Center(
+                        child: Text(
+                          '记录一次体重，这里会出现趋势线',
+                          style: TextStyle(
+                            color: AsfalothColors.textSecondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      )
+                    : CustomPaint(
+                        painter: WeightTrendPainter(
+                          history: values,
+                          targetWeight: target ?? values.last,
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          SizedBox(
-            key: const Key('weight-trend-chart'),
-            width: double.infinity,
-            height: 150,
-            child: CustomPaint(
-              painter: WeightTrendPainter(
-                history: history,
-                targetWeight: profile.targetWeightKg,
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -445,8 +526,7 @@ class WeightTrendPainter extends CustomPainter {
     final yMax = maxValue + pad;
 
     double yFor(double value) {
-      return chart.bottom -
-          (value - yMin) / (yMax - yMin) * chart.height;
+      return chart.bottom - (value - yMin) / (yMax - yMin) * chart.height;
     }
 
     const labelStyle = TextStyle(
@@ -505,7 +585,7 @@ class WeightTrendPainter extends CustomPainter {
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [
+        colors: <Color>[
           AsfalothColors.accent.withValues(alpha: 0.22),
           AsfalothColors.accent.withValues(alpha: 0.0),
         ],
@@ -538,14 +618,6 @@ class WeightTrendPainter extends CustomPainter {
       Paint()..color = AsfalothColors.accent.withValues(alpha: 0.2),
     );
     canvas.drawCircle(last, 5, Paint()..color = AsfalothColors.accent);
-    canvas.drawCircle(
-      last,
-      5,
-      Paint()
-        ..color = AsfalothColors.surface
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
 
     drawLabel('较早', Offset(chart.left, chart.bottom + 6));
     final nowPainter = TextPainter(
@@ -565,59 +637,94 @@ class WeightTrendPainter extends CustomPainter {
   }
 }
 
-class _WeightNutritionMatrixCard extends StatelessWidget {
-  const _WeightNutritionMatrixCard({required this.profile});
+/// 体重与营养矩阵：BMI、基础代谢、每日预算、蛋白与碳水目标。
+class _NutritionCard extends StatelessWidget {
+  const _NutritionCard({required this.plan});
 
-  final HealthProfile profile;
+  final WeightPlan? plan;
 
   @override
   Widget build(BuildContext context) {
-    final rows = <List<_MatrixValue>>[
-      <_MatrixValue>[
-        _MatrixValue(
-          label: '体重指数 BMI',
-          value: profile.bmi.toStringAsFixed(1),
-          unit: profile.bmiLabel,
-        ),
-        const _MatrixValue(label: '基础代谢', value: '1540', unit: '千卡/天'),
-      ],
-      const <_MatrixValue>[
-        _MatrixValue(label: '每日消耗', value: '2100', unit: '千卡/天'),
-        _MatrixValue(label: '每日能量预算', value: '1700', unit: '千卡/天'),
-      ],
-      const <_MatrixValue>[
-        _MatrixValue(label: '蛋白质目标', value: '100', unit: '克/天'),
-        _MatrixValue(label: '碳水目标', value: '190', unit: '克/天'),
-      ],
-    ];
+    final current = plan;
+    final rows = current == null
+        ? const <List<_MatrixValue>>[]
+        : <List<_MatrixValue>>[
+            <_MatrixValue>[
+              _MatrixValue(
+                label: '体重指数 BMI',
+                value: current.bmi.toStringAsFixed(1),
+                unit: current.bmiLabel,
+              ),
+              _MatrixValue(
+                label: '基础代谢',
+                value: '${current.maintenanceKcal.round()}',
+                unit: '千卡/天',
+              ),
+            ],
+            <_MatrixValue>[
+              _MatrixValue(
+                label: '每日消耗',
+                value: '${current.activeKcal}',
+                unit: '千卡/天',
+              ),
+              _MatrixValue(
+                label: '每日能量预算',
+                value: '${current.dailyTargetKcal}',
+                unit: '千卡/天',
+              ),
+            ],
+            <_MatrixValue>[
+              _MatrixValue(
+                label: '蛋白质目标',
+                value: '${current.proteinTargetG}',
+                unit: '克/天',
+              ),
+              _MatrixValue(
+                label: '碳水目标',
+                value: '${current.carbTargetG}',
+                unit: '克/天',
+              ),
+            ],
+          ];
     return _ProfileCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
+        children: <Widget>[
+          const Text(
             '体重与营养矩阵',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           Text(
-            '当前体重 ${_formatWeight(profile.currentWeightKg)} 公斤',
+            current == null
+                ? '设置体重目标后自动生成'
+                : '当前体重 ${current.currentKg.toStringAsFixed(1)} 公斤 · '
+                      '目标 ${current.targetKg.toStringAsFixed(1)} 公斤',
             style: const TextStyle(
               color: AsfalothColors.textSecondary,
               fontSize: 11,
             ),
           ),
           const SizedBox(height: 12),
-          for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: _MatrixCell(item: rows[i][0])),
-                const SizedBox(width: 10),
-                Expanded(child: _MatrixCell(item: rows[i][1])),
-              ],
-            ),
-          ],
-          const SizedBox(height: 10),
+          if (current == null)
+            const Text(
+              '还没有数据，先去上面设一下体重目标。',
+              style: TextStyle(
+                color: AsfalothColors.textSecondary,
+                fontSize: 11.5,
+              ),
+            )
+          else
+            for (var i = 0; i < rows.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  Expanded(child: _MatrixCell(item: rows[i][0])),
+                  const SizedBox(width: 10),
+                  Expanded(child: _MatrixCell(item: rows[i][1])),
+                ],
+              ),
+            ],
         ],
       ),
     );
@@ -652,7 +759,7 @@ class _MatrixCell extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Text(
             item.label,
             style: const TextStyle(
@@ -663,7 +770,7 @@ class _MatrixCell extends StatelessWidget {
           const SizedBox(height: 4),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
+            children: <Widget>[
               Text(
                 item.value,
                 style: const TextStyle(
@@ -692,135 +799,22 @@ class _MatrixCell extends StatelessWidget {
   }
 }
 
-class _RecordWeightSheet extends StatefulWidget {
-  const _RecordWeightSheet({
-    required this.initialWeight,
-    this.previousWeight,
-  });
+/// 通用卡片容器。
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({required this.child});
 
-  final double initialWeight;
-  final double? previousWeight;
-
-  @override
-  State<_RecordWeightSheet> createState() => _RecordWeightSheetState();
-}
-
-class _RecordWeightSheetState extends State<_RecordWeightSheet> {
-  late double _weight;
-
-  @override
-  void initState() {
-    super.initState();
-    _weight = widget.initialWeight.clamp(50.0, 120.0).toDouble();
-  }
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    '记录体重',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '关闭',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close, size: 20),
-                  color: AsfalothColors.textSecondary,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    _weight.toStringAsFixed(1),
-                    style: const TextStyle(
-                      fontSize: 36,
-                      fontWeight: FontWeight.w800,
-                      height: 1,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 3),
-                    child: Text(
-                      '公斤',
-                      style: TextStyle(
-                        color: AsfalothColors.textSecondary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Slider(
-              key: const Key('weight-slider'),
-              value: _weight,
-              min: 50,
-              max: 120,
-              divisions: 700,
-              label: _weight.toStringAsFixed(1),
-              onChanged: (value) {
-                setState(() {
-                  _weight = (value * 10).round() / 10;
-                });
-              },
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  '50',
-                  style: TextStyle(
-                    color: AsfalothColors.textSecondary,
-                    fontSize: 11,
-                  ),
-                ),
-                Text(
-                  widget.previousWeight == null
-                      ? '上次：—'
-                      : '上次：${widget.previousWeight!.toStringAsFixed(1)} 公斤',
-                  style: const TextStyle(
-                    color: AsfalothColors.textSecondary,
-                    fontSize: 11,
-                  ),
-                ),
-                const Text(
-                  '120',
-                  style: TextStyle(
-                    color: AsfalothColors.textSecondary,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('save-weight-button'),
-              onPressed: () => Navigator.of(context).pop(_weight),
-              child: const Text('保存'),
-            ),
-          ],
-        ),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AsfalothColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AsfalothColors.border),
       ),
+      child: child,
     );
   }
 }
